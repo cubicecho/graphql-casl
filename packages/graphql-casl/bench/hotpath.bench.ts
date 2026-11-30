@@ -147,7 +147,7 @@ describe('100 rows x 5 fields', () => {
   // row fields are decided by a WeakMap lookup instead of a CASL check. Rows
   // to compare against: `createCan.fields on the type` (one field-level check
   // per field per row), and the cached conditioned check below, which is the
-  // README's advice for a per-row verdict (one condition match per row).
+  // the caching guide's advice for a per-row verdict (one condition match per row).
   const allRowsStrict = createCan<Context, SubjectMap>(
     async (ctx) => abilityFor(ctx.userId, false),
     (ctx) => ctx.userId != null,

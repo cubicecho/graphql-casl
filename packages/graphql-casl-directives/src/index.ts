@@ -265,9 +265,9 @@ class Translator {
     const map: Record<string, Record<string, CheckableRule>> = {};
 
     for (const type of Object.values(this.schema.getTypeMap())) {
-      // Interfaces are not walked on their own: the runtime resolves fields
-      // against the concrete object type, so their directives are projected
-      // onto each implementing type below instead.
+      // Interfaces are not walked on their own: the runtime picks one map entry
+      // per field, so their directives are projected onto each implementing
+      // type below, where they compose with its own.
       if (isObjectType(type) === false || isIntrospectionType(type)) {
         continue;
       }
@@ -517,9 +517,9 @@ class Translator {
  *   gets `and(typeRule, fieldRule)`, so the type's requirement is never
  *   shadowed by the field's.
  * - A directive on an **interface**, or on one of its fields, is projected onto
- *   every implementing object type — the runtime resolves fields against the
- *   concrete type, so a rule keyed by the interface would never run. It
- *   composes with the implementing type's own directives with `and`.
+ *   every implementing object type, where it composes with that type's own
+ *   directives with `and`. The runtime accepts interface keys too, but picks
+ *   one entry per field and never composes two.
  * - Several directives at one site compose with `and`, in SDL order.
  *
  * Introspection types are skipped. Extension nodes (`extend type`) are read.
