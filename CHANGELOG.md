@@ -1,3 +1,10 @@
+# [1.12.0](https://github.com/cubicecho/graphql-casl/compare/v1.11.0...v1.12.0) (2026-11-30)
+
+
+### Features
+
+* ship agent docs in the packages ([c28fd9a](https://github.com/cubicecho/graphql-casl/commit/c28fd9ad80cfa407606de870f6964f609e41d4fa))
+
 # [1.11.0](https://github.com/cubicecho/graphql-casl/compare/v1.10.0...v1.11.0) (2026-10-14)
 
 
