@@ -8,11 +8,13 @@ import type { GraphQLScalarType, OperationTypeNode } from 'graphql';
 type RootOperations = Capitalize<`${OperationTypeNode}`>;
 
 /**
- * Derives the domain type names from any generated `Resolvers` type by excluding:
+ * Derives the domain type names from any generated `Resolvers` type.
  *
  * @typeParam TResolvers - Your generated `Resolvers` type.
  *
  * @remarks
+ * Excludes:
+ *
  * - Root operation types (`Query`, `Mutation`, `Subscription`)
  * - Custom scalar types (whose value is a `GraphQLScalarType` in `Resolvers`)
  *

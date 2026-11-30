@@ -18,9 +18,9 @@ const isNotBanned = rule(
 
 An error raised *inside* a check propagates out of the rule unchanged rather
 than becoming a denial, so the two stay distinguishable. What `applyPermissions`
-then does with it is a separate decision: by default a rule failure *is* reported
-to the client as a denial, so it does not leak internals, and `debug: true`
-rethrows it untouched. See [Error control](./error-control.md) — the table there is
+then does with it is a separate decision: a `fallbackError` replaces it, so it
+does not leak internals, and without one, or under `debug: true`, it reaches the
+client untouched. See [Error control](./error-control.md) — the table there is
 the end-to-end behaviour, this paragraph is only about the rule layer.
 
 A check's `context` is typed `any`, so a value outside that contract can still

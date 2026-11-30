@@ -125,10 +125,10 @@ export interface ApplyPermissionsOptions {
    * Defaults to `false`.
    *
    * A rule that breaks — a `getAbility` that throws, a check with a bug — is not
-   * a denial, but it arrives as a thrown error just like one, so in production it
-   * is treated as a failure to authorize. That makes it indistinguishable from a
-   * legitimate `Forbidden` while debugging. `debug: true` lets it through with
-   * its original message and stack.
+   * a denial, but a `fallbackError` replaces it just like one, so internals do
+   * not leak. That makes it indistinguishable from a legitimate denial while
+   * debugging. `debug: true` lets it through with its original message and
+   * stack, as having no `fallbackError` does.
    *
    * Note this only bypasses `fallbackError`; the rule still denied the field.
    */

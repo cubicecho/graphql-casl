@@ -37,7 +37,7 @@ cover:
 - **The forged-argument case.** Pass your own owner id alongside another user's
   record id. The gate passes, so what you are testing is that the resolver
   scoped its lookup by the field the rule authorized. This is the
-  [IDOR shape](../../README.md#3-declare-the-permissions-map), and it is the test most worth
+  [IDOR shape](../../_agents/docs/permissions-map.md#arguments-are-what-the-client-claims), and it is the test most worth
   having.
 - **The anonymous case for every public field.** `accept` and a missing map
   entry behave identically until you add `fallbackRule: deny`, at which point

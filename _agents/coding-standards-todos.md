@@ -1,7 +1,7 @@
 # Coding standards ledger
 
 Findings from the `coding-standards` skill's refactor workflow. This file lives at
-`.agents/coding-standards-todos.md`. IDs are stable — don't renumber when items are removed.
+`_agents/coding-standards-todos.md`. IDs are stable — don't renumber when items are removed.
 `(unverified)` marks items inferred from docs or naming rather than confirmed in code.
 Nothing here is implemented until approved.
 

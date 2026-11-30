@@ -6,7 +6,8 @@
  * against the shape drizzle-graphql actually generates.
  *
  * The dialect is unusually tight, and the tightness is the whole reason this
- * file is longer than the Prisma-shaped example in the README:
+ * file is longer than the Prisma-shaped example in the
+ * row-level filtering guide:
  *
  * - A `<Table>Filters` input has **no `AND` and no `NOT`**. Column entries are
  *   implicitly ANDed.

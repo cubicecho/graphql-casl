@@ -1,3 +1,5 @@
+<!-- AI agents: each package under packages/ has its own _agents/docs/ and ships an llms.txt; AGENTS.md is for work in this repo. -->
+
 # graphql-casl
 
 A monorepo for the `@vantreeseba/graphql-casl` toolkit — CASL permission rules
@@ -7,8 +9,8 @@ for GraphQL resolvers.
 
 | Package | Description |
 |---|---|
-| [`@vantreeseba/graphql-casl`](./packages/graphql-casl) | The runtime: a `graphql-middleware` plugin for defining CASL permission rules on resolvers, with optional `/scoping` and `/envelop` entry points. See its [README](./packages/graphql-casl/README.md) and [guides](./packages/graphql-casl/docs/guides/). |
-| [`@vantreeseba/graphql-casl-codegen`](./packages/graphql-casl-codegen) | A GraphQL Code Generator plugin that emits subject bindings for your generated resolver types. See its [README](./packages/graphql-casl-codegen/README.md). |
+| [`@vantreeseba/graphql-casl`](https://github.com/cubicecho/graphql-casl/blob/main/packages/graphql-casl/README.md) | The runtime: a `graphql-middleware` plugin for defining CASL permission rules on resolvers, with optional `/scoping`, `/envelop` and `/apollo` entry points. It also has [guides](https://github.com/cubicecho/graphql-casl/tree/main/packages/graphql-casl/docs/guides). |
+| [`@vantreeseba/graphql-casl-codegen`](https://github.com/cubicecho/graphql-casl/blob/main/packages/graphql-casl-codegen/README.md) | A GraphQL Code Generator plugin that emits subject bindings for your generated resolver types. |
 
 ## Development
 
@@ -41,4 +43,4 @@ the whole repo, with every package published together at that version.
 
 ## License
 
-[MIT](LICENSE) © Benjamin Van Treese
+[MIT](https://github.com/cubicecho/graphql-casl/blob/main/LICENSE) © Benjamin Van Treese

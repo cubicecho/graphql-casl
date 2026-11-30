@@ -1,193 +1,71 @@
 # AGENTS.md
 
-## Project
+An npm-workspaces monorepo for the `@vantreeseba/graphql-casl` toolkit: CASL permission rules on GraphQL
+resolvers.
 
-An npm-workspaces monorepo for the `@vantreeseba/graphql-casl` toolkit:
+## Commands
 
-- **`packages/graphql-casl`** — the runtime: a `graphql-middleware` plugin for
-  defining [CASL](https://casl.js.org/) permission rules on resolvers. Rules are
-  declared per type/field in a `PermissionsMap` and enforced before the resolver runs.
-  Three optional subpath exports ride along: `/scoping` (`scopeArgs`),
-  `/envelop` (`useGraphQLCasl`, for hosts where the schema cannot be wrapped up
-  front — Apollo Server 4+, federation, dynamically swapped schemas) and
-  `/apollo` (`reportDenialsPlugin`, an Apollo Server plugin that reports
-  filtered denials from `willSendResponse` for schemas guarded with
-  `applyPermissions`).
-- **`packages/graphql-casl-codegen`** — a GraphQL Code Generator plugin that emits
-  subject bindings (`SubjectMap`, `Subject`, `typed`, `ability`) from a schema.
+| | |
+| --- | --- |
+| `npm install` | installs every workspace |
+| `npm run build` | compiles every package to its `dist/` with `tsc`; run it before typechecking or testing |
+| `npm run check` | Biome lint and format check, single root config, whole repo |
+| `npm run typecheck`, `npm run typecheck:tests` | sources, then tests |
+| `npm test` | Vitest across all packages |
+| `npm run coverage` | the same with coverage |
+| `npm run docs` | the TypeDoc API reference, into `packages/graphql-casl/docs/api/` |
+| `npm run llms` | writes each package's `llms.txt` from its pages and exports; gitignored |
+| `npm run docs:check` | page sizes, links, the README pointer and what ships, per package and for the repo; run `llms` first |
+| `npm run bench -w packages/graphql-casl` | the hot-path benchmarks |
 
-## Specifications
-
-Deferred work is tracked per package (`packages/graphql-casl/TODO.md`) and in
-`.agents/*.todo.txt`. Usage is documented in each package's README; the runtime's
-longer guides are one page per topic under `packages/graphql-casl/docs/guides/`
-(linked from the README's Guides index with absolute GitHub URLs, since the
-README is also published to npm).
+Root scripts delegate to the packages via `--workspaces`. Target one with
+`npm run test -w packages/graphql-casl-codegen`. Each package's `prepack` runs `build` and `llms`, so the
+published `llms.txt` always matches.
 
 ## Stack
 
-- **Language:** TypeScript 5, strict mode, ESM only
-- **Monorepo:** npm workspaces; run scripts at root (delegates to packages via
-  `--workspaces`) or target one with `-w packages/<name>`
-- **Tests:** Vitest (`npm test`)
-- **Bench:** Vitest bench (`npm run bench -w packages/graphql-casl`, `bench/hotpath.bench.ts`);
-  in CI only by hand — `.github/workflows/bench.yml` is `workflow_dispatch` (optional
-  name-filter input) and writes the results table to the job summary; it never runs on
-  push/PR because the numbers are too noisy (rme 4-11%) to gate on
-- **Formatting/linting:** Biome (`npm run check`) — single root config, whole repo
-- **Build:** `tsc` per package (`npm run build`) — outputs to each package's `dist/`
-- **API docs:** TypeDoc (`npm run docs`) — `packages/graphql-casl/docs/api/`
-  (generated, not committed; CI publishes them to the GitHub Wiki on `main`)
-- **graphql-casl peer deps:** `@casl/ability >=6`, `graphql >=16`, `graphql-middleware >=6`;
-  no runtime dependencies. `@envelop/core >=5` and `@envelop/on-resolve >=7` are
-  **optional** peers (`peerDependenciesMeta`) — npm installs them only for
-  consumers who import `/envelop`, which is how that entry point can have a real
-  runtime requirement without the main entry point growing a dependency. Keep it
-  that way: `src/index.ts` must never import `src/envelop.ts`, or `dist/index.d.ts`
-  would reference `@envelop/core` for everyone. `/apollo` has no peer at all: it
-  is typed against a minimal structural slice of Apollo's plugin contract, and
-  `@apollo/server` is a devDependency for its tests only
-- **graphql-casl-codegen peer deps:** `@graphql-codegen/plugin-helpers >=5`, `graphql >=16`,
-  `@vantreeseba/graphql-casl` (the runtime its generated code imports from)
-- **Releases:** a single, repo-wide version via root `semantic-release` (one `v${version}`
-  tag); `@semantic-release/exec` publishes every workspace together
+TypeScript 5 in strict mode, ESM only, Vitest, Biome, npm workspaces. The runtime has no runtime
+dependencies. One repo-wide version, released by semantic-release at the root.
 
-## Project structure
+## Layout
 
-```
-packages/
-  graphql-casl/
-    src/
-      index.ts            — public API entry point (re-exports + package overview)
-      schemaTypes.ts      — type helpers derived from generated Resolvers/ResolversTypes
-      rules.ts            — rule layer (Rule, CheckableRule, rule, PermissionsMap, accept, deny)
-      combinators.ts      — and / or / not / chain / race over CheckableRules, plus wrap,
-                            which nests any rules as middleware
-      applyPermissions.ts — resolves a validated PermissionsMap to a per-field rule lookup and
-                            applies it via graphql-middleware or in place; the options live here
-      mapValidation.ts    — validatePermissions: every way a map can fail to line up with the schema
-      rulePrecedence.ts   — which map entry guards a field (field, type, interface/union, wildcard)
-      errorControl.ts     — the per-field wrapper behind fallbackError / allowExternalErrors /
-                            debug / onDeny; a hot path
-      denials.ts          — DenialMode / DenialReport, masks, the per-request denial record and
-                            reportDenials
-      permissionsError.ts — PermissionsError + the kind wording the validators share
-      ability.ts          — CASL Action/Actions + the loose AbilityLike shape
-      accessibleBy.ts     — folds an ability into a query filter (row-level filtering)
-      conditions.ts       — the FilterAdapter union (skeleton/leaf) + the conditions walker
-      scoping.ts          — OPTIONAL subpath export `/scoping`: scopeArgs rewrites a field's
-                            filter argument instead of allowing or denying the field
-      envelop.ts          — OPTIONAL subpath export `/envelop`: useGraphQLCasl enforces the
-                            same map through envelop instead of graphql-middleware
-      apollo.ts           — OPTIONAL subpath export `/apollo`: reportDenialsPlugin calls
-                            reportDenials from Apollo Server's willSendResponse hook
-      internal.ts         — symbols shared between modules that must not import each other
-      graphqlAbility.ts   — GraphQLAbility, createGraphQLAbility, buildGraphQLAbility
-      validateGraphQLRules.ts — checks stored ability rules (subjects, fields, conditions) against
-                            the runtime schema; the DB-rules counterpart of validatePermissions
-      validateArgs.ts     — validateArgs: argument validation as a rule over any Standard Schema
-                            (the spec's interface is vendored here); the resolver gets the parsed args
-      subjects.ts         — subjectsOf / createTyped
-      createCan.ts        — factory tying a CASL ability to the rule layer
-      grants.ts           — granted scopes: grants / granted, a parent field's decision reused
-                            by the fields of what it returned (per request, never transitive)
-    test/
-      permissions.test.ts                — unit tests for the rule primitives
-      applyPermissions.test.ts           — the schema walk: enforcement + validation errors
-      combinators.test.ts                — rule(), the combinators, wrap, operand validation
-      grants.test.ts                     — granted scopes: object/list grants, no transitive inheritance,
-                                           per-request isolation, composition, onDeny, the sync path
-      accessibleBy.test.ts               — ability -> query filter, priority flattening, adapters
-      conditions.test.ts                 — the leaf walker, plus a row-by-row cross-check vs ability.can
-      graphqlAbility.test.ts             — typed ability: conditions, operators, stored-rule rehydration
-      validateGraphQLRules.test.ts       — stored rules vs the schema: every rejection, and what rehydration lets through
-      validateArgs.test.ts               — validateArgs: a hand-rolled Standard Schema, zod, and error control through applyPermissions
-      example.test.ts                    — runnable "todos" worked example / reference docs
-      example.codegen.ts                 — trimmed `graphql-codegen` output the example consumes
-      envelop.test.ts                    — the `/envelop` plugin, end-to-end through envelop's testkit
-      apollo.test.ts                     — the `/apollo` plugin, end-to-end through ApolloServer.executeOperation
-      integration/permissions.integration.test.ts — end-to-end test against an executable schema
-      integration/scoping.integration.test.ts     — scopeArgs (and wrap) against a
-                                                    generated-CRUD-shaped schema
-      recipes/drizzleGraphql.ts          — copy-paste FilterAdapter for drizzle-graphql's
-                                           generated filters; a recipe, not a public export
-      recipes/drizzleGraphql.test.ts     — its tests, incl. the legal-filter assertion
-  graphql-casl-codegen/
-    src/index.ts        — the codegen plugin (plugin + validate + config)
-    test/plugin.test.ts — plugin output + config tests
-vitest.config.ts (per package) — dedupes/inlines graphql so it loads as a single instance
-```
+| Path | Holds |
+| --- | --- |
+| `packages/graphql-casl/` | the runtime: a `graphql-middleware` plugin enforcing a `PermissionsMap`, plus the optional `/scoping`, `/envelop` and `/apollo` entries |
+| `packages/graphql-casl-codegen/` | a GraphQL Code Generator plugin that emits subject bindings |
+| `packages/*/src/`, `packages/*/test/` | sources, one module per responsibility, and their tests |
+| `packages/*/_agents/docs/` | pages for agents using that package; they ship with it |
+| `packages/graphql-casl/docs/guides/` | the runtime's longer guides, one page per topic; they do not ship |
+| `packages/graphql-casl/bench/` | benchmarks, never a gate |
+| `_agents/` | conventions and notes for work in this repo |
 
-## Key conventions
+## Always
 
-- All exports go through `src/index.ts`
-- The library is **schema-agnostic**: type helpers (`SubjectName`, `SubjectMap`,
-  `ArgsOf`, `ParentOf`, `ContextOf`) are derived from the consumer's generated
-  `Resolvers` / `ResolversTypes` — never hardcode domain type names in the library
-- Subjects are detected by `__typename`: `createTyped()` tags objects with a required,
-  narrowed `__typename`, which CASL's `TaggedInterface` natively accepts (so no
-  `__caslSubjectType__` is used)
-- `GraphQLAbility<SubjectMap>` is a CASL `MongoAbility` (built via `createMongoAbility`,
-  so conditions use CASL's mongo-query operators `$eq`/`$in`/`$gt`/… and its built-in
-  `mongoQueryMatcher`); `createGraphQLAbility` gives statically-typed `can`/`cannot`
-  conditions via a `__typename`-tagged subject tuple. There is no untyped ability path
-- Rules are plain JSON: persist `builder.rules` / `ability.rules` and rehydrate with
-  `buildGraphQLAbility(rules)` (for DB-backed, cached-at-startup authorization)
-- `createCan` / `subjectsOf` / `createTyped` are factories bound to the
-  consumer's context shape and ability builder — keep auth/ability logic out of
-  the library core
-- `accept` and `deny` are the always-pass / always-fail rule primitives
-- Rules gate a whole field; `accessibleBy` is the row-level counterpart, handing a
-  resolver a query filter instead. Its `null` return means deny-all, not "no filter"
-- A failed auth check throws `Not authenticated`; a failed ability check throws `Forbidden`
-- Tests live in `test/` (parallel to `src/`); integration tests go under `test/integration/`
+- Run `npm run check`, `npm run build`, `npm run typecheck`, `npm run typecheck:tests` and `npm test` before
+  a commit, and `npm run llms` and `npm run docs:check` after a docs change.
+- Update `_agents/docs/` with an API change, and the guide that covers it. READMEs keep the pitch, the
+  install, one quick start and links, all absolute.
+- Use Conventional Commits, one logical change each. They drive the release, and any release publishes
+  every package.
+- Export through `src/index.ts`, or a subpath entry that the main one never imports.
+- Read [`_agents/conventions.md`](_agents/conventions.md) before changing behaviour, and keep it true.
 
-## Commit conventions
+## Ask first
 
-- **Use Conventional Commits** (semantic commits) for every commit:
-  `type(scope): summary`, e.g. `feat: add field-level rules`, `fix: handle null subject`,
-  `docs: clarify README`, `test:`, `chore:`, `refactor:`, `ci:`.
-- Keep the summary imperative and under ~72 characters; add a body when the why
-  isn't obvious from the diff.
-- One logical change per commit.
-- Commit messages **drive the (repo-wide) release** — `feat:` triggers a minor
-  bump, `fix:` a patch, and a `BREAKING CHANGE:` footer a major.
-  `chore:`/`docs:`/`test:`/`ci:` do not publish. A scope is optional but useful
-  for clarity (e.g. `feat(codegen): …`); versioning is unified, so any release
-  publishes every package.
+- A new dependency or peer, or a public API change.
+- Moving `packages/graphql-casl/docs/guides/`.
 
-## CI & releases
+## Never
 
-Three GitHub Actions workflows:
+- Import `src/envelop.ts` from `src/index.ts`, or give `/apollo` a dependency on `@apollo/server`.
+- Hardcode domain type names in the library, or put auth or ability logic in its core.
+- Add an untyped ability path, or a second enforcer.
+- Gate CI on the benchmarks.
+- Hand-edit or commit `llms.txt`, `_agents/docs/exports/` or `docs/api/`, write the version in prose, or
+  edit the version or `CHANGELOG.md`; releases write those.
 
-- **`.github/workflows/test.yml`** — runs on every push: biome check, typecheck,
-  test, coverage, build (all via root scripts that fan out to workspaces), then
-  publishes TypeDoc from `packages/graphql-casl/docs/api/` to the wiki on `main`.
-- **`.github/workflows/release.yml`** — runs after **Test** succeeds on `main`,
-  then runs `npx semantic-release` once at the repo root.
-- **`.github/workflows/bench.yml`** — manual (`workflow_dispatch`) only: runs the
-  hot-path benchmarks and publishes the table to the job summary. Never a gate.
+## Pointers
 
-Releases use a **single, repo-wide version** ([semantic-release](https://semantic-release.gitbook.io/)
-at the root, `.releaserc.json`): one `v${version}` git tag and one GitHub release
-drive the version, and `@semantic-release/exec` bumps and publishes **every**
-workspace together (`npm version … --workspaces`, then `npm publish --workspaces`)
-— even a package with no changes ships at the new shared version. The root
-`package.json` is `private`, so only the public sub-packages publish.
-
-- Requires repo secret **`NPM_ACCESS_TOKEN`** (or OIDC trusted publishing).
-  `GITHUB_TOKEN` is provided by Actions.
-- The plain `v${version}` tag format continues the existing `v0.x` tag history
-  (no migration/seeding needed). Validate with `npx semantic-release --dry-run`
-  at the root.
-
-## Running locally
-
-```bash
-npm install
-npm test        # vitest across all packages
-npm run build   # compile every package to its dist/
-npm run check   # biome lint + format check (whole repo)
-
-npm run test -w packages/graphql-casl-codegen  # one package
-```
+- [`_agents/conventions.md`](_agents/conventions.md): the invariants, peer dependencies, commits, CI and
+  releases.
+- Deferred work: `packages/graphql-casl/TODO.md` and `_agents/*.todo.txt`.

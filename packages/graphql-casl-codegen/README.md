@@ -1,23 +1,22 @@
+<!-- AI agents: read llms.txt and _agents/docs/ for the full, version-matched API. -->
+
 # @vantreeseba/graphql-casl-codegen
 
-A [GraphQL Code Generator](https://the-guild.dev/graphql/codegen) plugin that
-emits the [`@vantreeseba/graphql-casl`](../graphql-casl) subject bindings for
-your generated resolver types, so you never hand-write them.
+A [GraphQL Code Generator](https://the-guild.dev/graphql/codegen) plugin that emits the
+[`@vantreeseba/graphql-casl`](https://github.com/cubicecho/graphql-casl/blob/main/packages/graphql-casl/README.md) subject bindings for your generated
+resolver types: the subject map, the subject names, the `typed` tagger and an ability builder. They derive
+from the types in the same file, so there is no list of subjects to keep in step with the schema.
 
 ## Install
 
 ```bash
-npm install -D @vantreeseba/graphql-casl-codegen
-# peer deps you already have for codegen
-npm install -D @graphql-codegen/cli @graphql-codegen/typescript @graphql-codegen/typescript-resolvers
-# the runtime the generated code imports from
-npm install @vantreeseba/graphql-casl
+npm install -D @vantreeseba/graphql-casl-codegen @graphql-codegen/cli @graphql-codegen/typescript @graphql-codegen/typescript-resolvers
+npm install @vantreeseba/graphql-casl @casl/ability graphql graphql-middleware
 ```
 
-## Usage
+## Quick start
 
-Run it **after** `typescript` + `typescript-resolvers` in the same output file —
-it references the `Resolvers` / `ResolversTypes` they emit.
+List it after `typescript` and `typescript-resolvers`, in the same output file:
 
 ```ts
 // codegen.ts
@@ -35,13 +34,9 @@ const config: CodegenConfig = {
 export default config;
 ```
 
-### Generated output
-
-The plugin appends:
+Run `npx graphql-codegen`, and the file ends with:
 
 ```ts
-import { createGraphQLAbility, createTyped, type SubjectMap, subjectsOf } from '@vantreeseba/graphql-casl';
-
 export type AppSubjectMap = SubjectMap<Resolvers, ResolversTypes>;
 
 export const Subject = subjectsOf<AppSubjectMap>();
@@ -51,47 +46,14 @@ export const typed = createTyped<AppSubjectMap>();
 export const ability = () => createGraphQLAbility<AppSubjectMap>();
 ```
 
-No type name from your schema is written into that output: every binding hangs
-off `AppSubjectMap`, which derives the names from `Resolvers` / `ResolversTypes`
-at the type level. Object, interface and union types all become subjects —
-`typescript-resolvers` emits resolver entries for interfaces and unions too, so
-`SubjectMap` includes them — while root operation types
-(`Query`/`Mutation`/`Subscription`), introspection types, scalars, enums and
-inputs are not. Adding a type to the schema makes `Subject.NewType` available as
-soon as `typescript-resolvers` picks it up.
+## Documentation
 
-`createCan` stays in your app code because it needs your `Context` and auth
-function.
-
-### Upgrading from an older generated file
-
-Before `subjectsOf`, the plugin emitted `Subject` as a const object listing every
-type name, built by the now-deprecated `createSubjects`. Those files keep working
-— nothing about them is broken, and `createSubjects` is still exported. Rerun
-codegen to pick up the shorter form; no other change is needed, because
-`Subject.Todo` means the same thing either way.
-
-## Configuration
-
-All options are optional strings:
-
-| Option | Default | Description |
-|---|---|---|
-| `importPath` | `@vantreeseba/graphql-casl` | Module the generated code imports from. |
-| `subjectMapTypeName` | `AppSubjectMap` | Name of the generated subject-map type. |
-| `subjectConstName` | `Subject` | Name of the generated subject-name namespace. |
-| `typedName` | `typed` | Name of the generated `typed` tagger. |
-| `abilityName` | `ability` | Name of the generated ability factory. |
-| `resolversTypeName` | `Resolvers` | Name of the `Resolvers` type to reference. |
-| `resolversTypesName` | `ResolversTypes` | Name of the `ResolversTypes` type to reference. |
-
-```ts
-'src/permissions.generated.ts': {
-  plugins: ['typescript', 'typescript-resolvers', '@vantreeseba/graphql-casl-codegen'],
-  config: { subjectConstName: 'Subjects', abilityName: 'buildAbility' },
-},
-```
+- [Install and configure](https://github.com/cubicecho/graphql-casl/blob/main/packages/graphql-casl-codegen/_agents/docs/01-install.md), with every option
+- [Generated output](https://github.com/cubicecho/graphql-casl/blob/main/packages/graphql-casl-codegen/_agents/docs/generated-output.md), and using it with `createCan`
+- [Common mistakes](https://github.com/cubicecho/graphql-casl/blob/main/packages/graphql-casl-codegen/_agents/docs/common-mistakes.md)
+- [Every export](https://cdn.jsdelivr.net/npm/@vantreeseba/graphql-casl-codegen/llms.txt), as `llms.txt`
+- [Changelog](https://github.com/cubicecho/graphql-casl/blob/main/CHANGELOG.md)
 
 ## License
 
-[MIT](LICENSE) © Benjamin Van Treese
+[MIT](https://github.com/cubicecho/graphql-casl/blob/main/packages/graphql-casl-codegen/LICENSE) © Benjamin Van Treese

@@ -118,7 +118,7 @@ TIER 1 — structural (no workaround exists today)
                  nothing can collide with app context fields and there is no
                  per-rule-name collision either (shield needs unique names;
                  we don't — see S14). createCan rules accept the same option
-                 as a 4th argument. See .agents/perf-pass.todo.txt for the
+                 as a 4th argument. See _agents/perf-pass.todo.txt for the
                  measurements.
 
 [!] S5. FRAGMENTS — WON'T SHIP VIA graphql-middleware. See the FINDING under E2

@@ -10,26 +10,26 @@
 
 Two analysis-only workstreams, recorded but not scheduled:
 
-- **[`.agents/shield-parity.todo.txt`](../../.agents/shield-parity.todo.txt)** —
+- **[`_agents/shield-parity.todo.txt`](../../_agents/shield-parity.todo.txt)** —
   what `graphql-shield` has that this does not (combinators, `fallbackRule`,
   wildcards, rule caching, fragments, error control), verified against shield's
   source. Includes a recorded design decision for the combinator work: an
   additive `CheckableRule` rather than redefining `Rule` as a predicate.
 
-- **[`.agents/ecosystem-parity.todo.txt`](../../.agents/ecosystem-parity.todo.txt)** —
+- **[`_agents/ecosystem-parity.todo.txt`](../../_agents/ecosystem-parity.todo.txt)** —
   ideas from `graphql-authz`, Pothos `scope-auth` and `@envelop/generic-auth`,
   plus CASL capabilities this library does not yet use. Several rank above
   shield parity, most notably **post-execution rules** (authorize the resolved
   entity rather than the client-asserted args).
 
-- **[`.agents/arg-scoping.todo.txt`](../../.agents/arg-scoping.todo.txt)** — a
+- **[`_agents/arg-scoping.todo.txt`](../../_agents/arg-scoping.todo.txt)** — a
   rule that merges the ability's filter into a resolver's *own* filter argument,
   for generated CRUD schemas (drizzle-graphql, Prisma/Pothos CRUD) where you own
   no resolver to call `accessibleBy` from. Design worked out; not started. Two
   probed findings drive it: a `Rule` can already rewrite args, and rewritten args
   bypass GraphQL input coercion, so a bad filter fails silently at the data layer.
 
-- **[`.agents/prior-art.todo.txt`](../../.agents/prior-art.todo.txt)** — systems
+- **[`_agents/prior-art.todo.txt`](../../_agents/prior-art.todo.txt)** — systems
   that solve authorization a *different* way: Apollo Router's federation auth
   directives, Cerbos/Oso query plans, `@casl/prisma`, data-layer pushdown, and
   the ancestors CASL was ported from. Less "what feature is missing" and more

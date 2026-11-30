@@ -71,12 +71,14 @@ const isNoteOwner = rule()(async (_parent, args, ctx) =>
 // here: one ability rule covers every note check in the schema
 can(Actions.update, Subject.Note, { userId: ctx.user.id });
 
-Mutation: {
-  updateNote: canUser.onResult(Actions.update, Subject.Note),
+Query: {
+  editableNote: canUser.onResult(Actions.update, Subject.Note),
 }
 ```
 
 `Subject.Note` and `userId` are checked against your schema at compile time, the
 rule is plain JSON so it can live in a database, and
 [`onResult`](./post-execution-rules.md) evaluates the condition against the record
-the resolver actually returned rather than the id the client asserted.
+the resolver actually returned rather than the id the client asserted. It refuses
+a root mutation, whose side effect would already have happened; check the
+arguments there.

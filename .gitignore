@@ -3,3 +3,5 @@ dist/
 coverage/
 **/docs/api/
 .claude/
+packages/*/llms.txt
+packages/*/_agents/docs/exports/

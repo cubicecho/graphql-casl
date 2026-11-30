@@ -5,7 +5,7 @@
 `canUser.onResult` runs the resolver first and checks the ability against **what
 it returned**, so conditions are evaluated on the real record rather than on what
 the client asserted. This is the direct fix for the IDOR shape warned about in
-[step 3](../../README.md#3-declare-the-permissions-map).
+[the permissions map](../../_agents/docs/permissions-map.md#arguments-are-what-the-client-claims).
 
 ```ts
 export const permissions: PermissionsMap<Resolvers> = {

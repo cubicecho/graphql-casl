@@ -26,8 +26,11 @@ Three failures reach a client as errors and the options treat them differently:
 | Failure | Default | Option |
 | --- | --- | --- |
 | **Denial** — the rule did its job | `Forbidden` | `fallbackError` |
-| **Resolver error** — the field was allowed, the resolver failed | reaches the client verbatim | `allowExternalErrors: false` masks it |
-| **Rule failure** — `getAbility` threw, a check has a bug | reported as a denial | `debug: true` rethrows it untouched |
+| **Resolver error** — the field was allowed, the resolver failed | reaches the client verbatim | `allowExternalErrors: false` replaces it with `fallbackError` |
+| **Rule failure** — `getAbility` threw, a check has a bug | reaches the client verbatim | `fallbackError` replaces it, unless `debug: true` |
+
+Both of the last two need a `fallbackError` to be hidden behind: without one,
+`allowExternalErrors: false` and `strict: true` leave them as they are.
 
 A fourth option, `onDeny`, changes how a denial is delivered rather than what it
 says — see [Filtering denials](#filtering-denials) below.
