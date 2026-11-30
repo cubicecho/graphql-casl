@@ -24,6 +24,22 @@ jobs:
       - name: Build
         run: npm run build
 
+      # Each package's llms.txt is generated at pack time and not committed.
+      # Writing it here fails on a bad page or export, and gives the check an
+      # index whose links it follows. The last check is the repo-level rules.
+      - name: Agent docs
+        run: |
+          npm run llms
+          npm run docs:check
+
+      - name: The packages ship the agent docs
+        run: |
+          for pkg in packages/*/; do
+            npm pack --dry-run --ignore-scripts -w "$pkg" 2>&1 | tee pack.log
+            grep -q ' llms.txt$' pack.log
+            grep -q '_agents/docs/01-install.md' pack.log
+          done
+
       - name: Type check
         run: npm run typecheck
 
