@@ -157,7 +157,7 @@ CASL author solving the same binding problem for a different target.
         choice this library currently makes by using createMongoAbility.
 
         IMPORTANT: this fork was already half-taken here and then lost.
-        .agents/graphqlability.todo.txt's "what shipped" section claims a bespoke
+        _agents/graphqlability.todo.txt's "what shipped" section claims a bespoke
         GqlOperators / gqlConditionsMatcher conditions language, and
         packages/graphql-casl/docs/api/ still has orphaned pages for
         GqlOperators, gqlConditionsMatcher, GqlConditionsFor and
@@ -288,7 +288,7 @@ WHAT THIS SURVEY ACTUALLY CHANGES
    a global MODE, filtering is the default, rejecting is opt-in, and there is
    already a standard error code to use (A1).
 3. A real fork was left half-taken: Mongo conditions vs a GraphQL-native
-   conditions language over ucast (C1). Docs, .agents notes and src currently
+   conditions language over ucast (C1). Docs, _agents notes and src currently
    disagree about which side the library is on.
 4. Two things this library already does better than the field, currently unsold:
    __typename subject detection (C2) and rules-as-data (D2).
