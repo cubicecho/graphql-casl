@@ -122,9 +122,8 @@ console.log(await run('{ health todo(id: "t1") { title } }', {})); // todo: Not 
 - [API reference](https://github.com/cubicecho/graphql-casl/wiki)
 - [Coming from `graphql-shield`](https://github.com/cubicecho/graphql-casl/blob/main/packages/graphql-casl/docs/guides/shield-migration.md)
 - [Changelog](https://github.com/cubicecho/graphql-casl/blob/main/CHANGELOG.md)
-- Companion packages: [`@vantreeseba/graphql-casl-codegen`](https://github.com/cubicecho/graphql-casl/blob/main/packages/graphql-casl-codegen/README.md)
-  generates the subject bindings, and
-  [`@vantreeseba/graphql-casl-directives`](https://github.com/cubicecho/graphql-casl/blob/main/packages/graphql-casl-directives/README.md) declares the map in SDL
+- Companion package: [`@vantreeseba/graphql-casl-codegen`](https://github.com/cubicecho/graphql-casl/blob/main/packages/graphql-casl-codegen/README.md)
+  generates the subject bindings
 
 ### Guides
 

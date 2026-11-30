@@ -33,7 +33,6 @@ dependencies. One repo-wide version, released by semantic-release at the root.
 | --- | --- |
 | `packages/graphql-casl/` | the runtime: a `graphql-middleware` plugin enforcing a `PermissionsMap`, plus the optional `/scoping`, `/envelop` and `/apollo` entries |
 | `packages/graphql-casl-codegen/` | a GraphQL Code Generator plugin that emits subject bindings |
-| `packages/graphql-casl-directives/` | `@can` / `@rule` SDL directives, translated into a map the runtime enforces |
 | `packages/*/src/`, `packages/*/test/` | sources, one module per responsibility, and their tests |
 | `packages/*/_agents/docs/` | pages for agents using that package; they ship with it |
 | `packages/graphql-casl/docs/guides/` | the runtime's longer guides, one page per topic; they do not ship |

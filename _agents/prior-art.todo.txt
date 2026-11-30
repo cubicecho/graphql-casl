@@ -63,7 +63,9 @@ THREE THINGS WORTH STEALING:
         per-object CASL decision can be made.
 
 [x] A2. AND/OR IN A DIRECTIVE VIA NESTED ARRAYS — no combinator objects needed.
-        SHIPPED (2026-09-04) in @vantreeseba/graphql-casl-directives:
+        REMOVED (2026-11-30), never published: roles and permissions should be
+        built at runtime, from a database or another source, not fixed in SDL.
+        Was SHIPPED (2026-09-04) in @vantreeseba/graphql-casl-directives:
         @rule(names: [[String!]!]!) — inner lists AND, outer list OR —
           names: [["isAuthenticated", "isOwner"], ["isAdmin"]]
           => (isAuthenticated AND isOwner) OR isAdmin

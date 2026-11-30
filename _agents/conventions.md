@@ -30,7 +30,6 @@ The invariants of this repo and why each holds. [AGENTS.md](../AGENTS.md) has th
 - Rules gate a whole field; `accessibleBy` is the row-level counterpart, handing a resolver a query filter
   instead. Its `null` return means deny-all, not "no filter".
 - A failed auth check throws `Not authenticated`; a failed ability check throws `Forbidden`.
-- `graphql-casl-directives` is a translator, not a second enforcer.
 
 ## Dependencies
 
@@ -43,10 +42,6 @@ The invariants of this repo and why each holds. [AGENTS.md](../AGENTS.md) has th
   slice of Apollo's plugin contract, and `@apollo/server` is a devDependency for its tests only.
 - **graphql-casl-codegen peers:** `@graphql-codegen/plugin-helpers >=5`, `graphql >=16`,
   `@vantreeseba/graphql-casl` (the runtime its generated code imports from).
-- **graphql-casl-directives peers:** `graphql >=16`, `@vantreeseba/graphql-casl >=1.11.0` (it imports
-  `and` / `or` / `PermissionsError` from the runtime). Its tests and typecheck resolve the runtime through
-  the workspace symlink to `packages/graphql-casl/dist`, so build the runtime first; CI builds before it
-  typechecks or tests.
 
 ## Tests and benchmarks
 

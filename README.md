@@ -11,7 +11,6 @@ for GraphQL resolvers.
 |---|---|
 | [`@vantreeseba/graphql-casl`](https://github.com/cubicecho/graphql-casl/blob/main/packages/graphql-casl/README.md) | The runtime: a `graphql-middleware` plugin for defining CASL permission rules on resolvers, with optional `/scoping`, `/envelop` and `/apollo` entry points. It also has [guides](https://github.com/cubicecho/graphql-casl/tree/main/packages/graphql-casl/docs/guides). |
 | [`@vantreeseba/graphql-casl-codegen`](https://github.com/cubicecho/graphql-casl/blob/main/packages/graphql-casl-codegen/README.md) | A GraphQL Code Generator plugin that emits subject bindings for your generated resolver types. |
-| [`@vantreeseba/graphql-casl-directives`](https://github.com/cubicecho/graphql-casl/blob/main/packages/graphql-casl-directives/README.md) | `@can` / `@rule` SDL directives: declare permissions next to the schema and translate them into the runtime's `PermissionsMap`. |
 
 ## Development
 

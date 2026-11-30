@@ -2,11 +2,7 @@
   "$schema": "https://context7.com/schema/context7.json",
   "projectTitle": "@vantreeseba/graphql-casl",
   "description": "A graphql-middleware plugin for schema-agnostic CASL permission rules on GraphQL resolvers, declared per type/field in a PermissionsMap and enforced before each resolver runs.",
-  "folders": [
-    "packages/graphql-casl/_agents/docs",
-    "packages/graphql-casl-codegen/_agents/docs",
-    "packages/graphql-casl-directives/_agents/docs"
-  ],
+  "folders": ["packages/graphql-casl/_agents/docs", "packages/graphql-casl-codegen/_agents/docs"],
   "excludeFolders": ["dist", "docs/api", "node_modules", "coverage", ".github"],
   "excludeFiles": ["README.md", "CHANGELOG.md"],
   "rules": [

@@ -142,7 +142,9 @@ authorization); Hasura & PostGraphile RLS (database-layer, different niche).
         alternative and would make partial responses actually usable.
 
 [x] E5. DIRECTIVE-BASED DECLARATION — @can(action:, subject:) in SDL.
-        SHIPPED (2026-09-04) as the third package,
+        REMOVED (2026-11-30), never published: roles and permissions should be
+        built at runtime, from a database or another source, not fixed in SDL.
+        Was SHIPPED (2026-09-04) as the third package,
         @vantreeseba/graphql-casl-directives. `directiveTypeDefs` defines
         @can(action: String!, subject: String) and
         @rule(names: [[String!]!]!), both repeatable on
