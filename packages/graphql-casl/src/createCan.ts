@@ -404,9 +404,12 @@ export interface CanRuleOptions {
  * — a Prisma `select` built from `info`, or schema delegation — because a field
  * the client did not request may simply be absent, and an absent field makes a
  * CASL condition fail rather than error. Neither `graphql-middleware`'s
- * `fragment` option nor anything this library can do from inside a rule fixes
- * that: the parent has already resolved by the time a field rule runs. If your
- * resolvers project, have the parent select the fields your rules condition on.
+ * `fragment` option (no current graphql-tools release reads the
+ * `fragmentReplacements` it produces) nor anything this library can do from
+ * inside a rule fixes that: the parent has already resolved by the time a field
+ * rule runs. If your resolvers project, have the parent select the fields your
+ * rules condition on; on a stitched schema, guard the subschema and give the
+ * gateway a `selectionSet` hint (see the field-level rules guide).
  *
  * `getAbility` is called at most once per context object: every rule from a given
  * factory shares the result, so a query touching many guarded fields builds the

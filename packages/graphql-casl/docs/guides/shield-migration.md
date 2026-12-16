@@ -51,11 +51,11 @@ not.
 
 **There is no `fragment` option.** Shield's forces the fields a rule reads into
 the parent's selection set. `graphql-middleware` extracts a rule's `fragment`
-into a `fragmentReplacements` array that only graphql-tools *delegation* reads —
-under plain execution the selection set is unchanged. Shipping the option would
-promise a guarantee it cannot keep, so a parent-aware rule documents the
-projecting-resolver caveat instead. See
-[Field-level rules](./field-level-rules.md).
+into a `fragmentReplacements` array that no current graphql-tools release reads —
+not plain execution, and not today's stitching, which has its own `selectionSet`
+hints instead. Shipping the option would promise a guarantee it cannot keep, so
+a parent-aware rule documents the projecting-resolver caveat instead, and how to
+use stitching's hints. See [Field-level rules](./field-level-rules.md).
 
 ## What the port is for
 

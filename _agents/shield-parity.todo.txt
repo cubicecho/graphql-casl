@@ -125,6 +125,8 @@ TIER 1 — structural (no workaround exists today)
         in ecosystem-parity.todo.txt: the fragment never reaches execution, so
         the option would promise a guarantee it cannot keep. Parent-aware field
         rules shipped without it. Re-scope to the envelop plugin (E6).
+        #25 asked again for stitched schemas; current delegation doesn't read
+        the array either. See FINDING 2 under E2.
 
 [ ] S5-orig. FRAGMENTS: rule({ fragment: '... on User { id }' }).
         Shield: generator.ts emits the {fragment, resolve} /
