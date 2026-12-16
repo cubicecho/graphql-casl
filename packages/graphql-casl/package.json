@@ -95,6 +95,10 @@
     "@graphql-tools/schema": "^10.0.33",
     "graphql": "^16.14.0",
     "graphql-middleware": "^6.1.35",
+    "stitch-v10": "npm:@graphql-tools/stitch@^10.4.6",
+    "stitch-v11": "npm:@graphql-tools/stitch@^11.0.0",
+    "stitch-v12": "npm:@graphql-tools/stitch@^12.0.9",
+    "stitch-v9": "npm:@graphql-tools/stitch@^9.4.29",
     "zod": "^4.5.4"
   }
 }

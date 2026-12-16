@@ -6,7 +6,8 @@ import { defineConfig } from 'vitest/config';
 // middleware / envelop packages that also import it) through vitest's transform:
 // an externalized dependency gets the CJS build while the inlined source gets
 // the ESM one — two realms, one schema. `@apollo/server` (a devDependency, for
-// the `/apollo` tests) imports graphql too, so it is inlined for the same reason.
+// the `/apollo` tests) imports graphql too, so it is inlined for the same reason,
+// as are the `stitch-v*` aliases of `@graphql-tools/stitch` the stitching tests use.
 export default defineConfig({
   resolve: {
     dedupe: ['graphql'],
@@ -14,7 +15,7 @@ export default defineConfig({
   test: {
     server: {
       deps: {
-        inline: ['graphql', /@graphql-tools\//, /@envelop\//, /@apollo\//, 'graphql-middleware'],
+        inline: ['graphql', /@graphql-tools\//, /\/stitch-v\d+\//, /@envelop\//, /@apollo\//, 'graphql-middleware'],
       },
     },
     coverage: {
