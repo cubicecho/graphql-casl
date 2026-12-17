@@ -70,6 +70,46 @@ authorization); Hasura & PostGraphile RLS (database-layer, different niche).
         instead of falsely guaranteed away.
         Real selection-set injection must happen BEFORE execution, i.e. as part
         of the envelop/Yoga plugin (E6). Re-scope this item there.
+        FINDING 2 (probed, 2026-12, issue #25 — stitched schemas):
+        - The array isn't read by current delegation either. @graphql-tools/
+          delegate 10.2, 12.1, 12.3, 13.0 and 14.0 (stitch 9, 10.2.3, 10.4.6,
+          11.0.0 and 12) never read schema.fragmentReplacements. A same-named
+          local in prepareGatewayDocument is abstract-type fragment expansion.
+          Only the v3/v4-era mergeSchemas used it. So a `fragment` option, or
+          typing the property on applyPermissions' return, would be inert:
+          rejected.
+        - Stitching's own hook is the `selectionSet` hint (gateway resolver
+          `{ selectionSet, resolve }`, or merged-type `fields.selectionSet`).
+          Results for a rule on Item.name that reads parent.ownerId, with the
+          query `{ items { name } }` and a projecting subschema:
+                                               stitch 9-11  stitch 12.0
+            gateway guard, no hint             deny         deny
+            gateway guard + resolver hint      allow (1x)   DENY (rule runs 2x)
+            gateway guard + merged-field hint  allow        DENY
+            subschema guard + gateway hint     allow (1x)   allow (1x)
+          "9-11" means 9.4.29, 10.2.3, 10.4.6 and
+          11.0.0, the only 11.x release. All four gave identical results.
+          12.0.0 (2026-12-08) introduced the backbone executor.
+          applyPermissions' default and inPlace paths behave the same.
+          Pinned for every major from 9 to 12 by packages/graphql-casl/test/
+          integration/stitching.integration.test.ts (devDependency aliases
+          stitch-v9 … stitch-v12).
+        - Cause, on stitch 12: the backbone executor (backbone/execute/
+          islandNode.js) calls hinted gateway resolvers itself with the full
+          parent. graphql-js then walks the tree again with parents projected to
+          the client's selection. stitchSchemas.js wraps its OWN resolvers to
+          short-circuit that second pass, based on getBackboneStatus(context),
+          a private WeakMap, and PLAN_RESOLVED_KEYS, a Symbol.for stamp. A
+          wrapper applied after stitching (ours, graphql-middleware's, shield's)
+          sits outside that and re-runs. Skipping a rule whenever the stamp is
+          set is UNSAFE: fetchNode stamps subschema-fetched fields that no rule
+          saw in the first pass.
+        - Documented in docs/guides/field-level-rules.md ("Stitched
+          schemas"): guard the subschema and hint at the gateway. Still open:
+          a cross-subschema parent condition on stitch 12 has no reliable
+          place; maybe report upstream; any library-side fix (e.g. reusing a
+          decision per context + response path) is unimplemented and needs
+          its own investigation.
 
 [ ] E2-orig. SELECTION-SET INJECTION — a rule declares the fields it needs, and they
         are fetched even if the client didn't request them.

@@ -184,7 +184,10 @@ reads would be guaranteed present. **That guarantee is not available.** A probe
 confirmed `graphql-middleware` extracts a rule's `fragment` into a
 `fragmentReplacements` array on the returned schema and nothing else — the
 selection set the parent resolver sees is unchanged. That array is only consumed
-by graphql-tools *delegation*, not by plain execution. Shipping a `fragment`
+by graphql-tools *delegation*, not by plain execution. (Correction, from #25:
+not by current delegation either — `@graphql-tools/delegate` 10 through 14 never
+read it; stitching uses its own `selectionSet` hints. See E2 in
+`_agents/ecosystem-parity.todo.txt` for the stitch 12 finding.) Shipping a `fragment`
 option would therefore be an unkept promise, which is the failure mode this
 library refuses everywhere else. Parent-aware rules shipped without it, with the
 projecting-resolver caveat documented instead. Real selection-set injection has
