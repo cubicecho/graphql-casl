@@ -87,5 +87,5 @@ Decision points for the user
 
 Related
 -------
-- accessibleby.todo.txt — the @casl/prisma accessibleBy analog (rules -> filter) for
+- decisions/0005-accessibleby-folds-the-rules-itself.md — the @casl/prisma accessibleBy analog (rules -> filter) for
   row/list-level fetching; shares the "rules are serializable" foundation.

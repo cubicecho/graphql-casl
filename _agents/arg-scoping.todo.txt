@@ -12,7 +12,7 @@ maintainer's advice is to wrap each generated handler yourself, and the
 commenters point at graphql-shield, noted there as unmaintained, and at
 graphql-authz).
 
-Related: accessibleby.todo.txt (the filter this injects), prior-art.todo.txt A1
+Related: decisions/0005-accessibleby-folds-the-rules-itself.md (the filter this injects), prior-art.todo.txt A1
 (filtering-not-rejecting as a specified default), ecosystem-parity.todo.txt E3
 (field-level permissions — the column analog, already shipped).
 

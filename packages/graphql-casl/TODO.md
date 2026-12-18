@@ -46,7 +46,7 @@ A soundness pass, taken from the lists above:
 - **`getAbility` is memoized per context** (`shield-parity` S4a) — one ability
   per request shared across every rule from a factory, instead of one rebuild
   per guarded field.
-- **Row-level filtering** (`accessibleby.todo.txt`) — `accessibleBy(ability,
+- **Row-level filtering** ([`_agents/decisions/0005`](../../_agents/decisions/0005-accessibleby-folds-the-rules-itself.md)) — `accessibleBy(ability,
   action, subject, adapter?)` folds the ability's rules into a query filter so a
   list resolver fetches only accessible rows. Dialect-agnostic via
   `FilterAdapter`; `null` means deny-all.
