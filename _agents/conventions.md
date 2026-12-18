@@ -6,7 +6,6 @@ The invariants of this repo and why each holds. [AGENTS.md](../AGENTS.md) has th
 - [Tests and benchmarks](#tests-and-benchmarks)
 - [Documentation](#documentation)
 - [Commits](#commits)
-- [CI and releases](#ci-and-releases)
 
 ## Dependencies
 
@@ -52,28 +51,3 @@ The invariants of this repo and why each holds. [AGENTS.md](../AGENTS.md) has th
   `BREAKING CHANGE:` footer a major. `chore:`/`docs:`/`test:`/`ci:` do not publish. A scope is optional but
   useful for clarity (e.g. `feat(codegen): …`); versioning is unified, so any release publishes every
   package.
-
-## CI and releases
-
-Three GitHub Actions workflows:
-
-- **`.github/workflows/test.yml`** runs on every push: biome check, build, agent docs and package contents,
-  typecheck, test, coverage (all via root scripts that fan out to workspaces), then publishes TypeDoc from
-  `packages/graphql-casl/docs/api/` to the wiki on `main`.
-- **`.github/workflows/release.yml`** runs after **Test** succeeds on `main`, then runs
-  `npx semantic-release` once at the repo root.
-- **`.github/workflows/bench.yml`** is manual (`workflow_dispatch`) only: it runs the hot-path benchmarks
-  and publishes the table to the job summary. Never a gate.
-
-Releases use a **single, repo-wide version** ([semantic-release](https://semantic-release.gitbook.io/) at
-the root, `.releaserc.json`): one `v${version}` git tag and one GitHub release drive the version, and
-`@semantic-release/exec` bumps and publishes **every** workspace together (`npm version … --workspaces`,
-then one `npm publish -w` per package, each running that package's `prepack`). Even a package with no
-changes ships at the new shared version. The root `package.json` is `private`, so only the public
-sub-packages publish.
-
-- npm authenticates by OIDC trusted publishing (`id-token: write`), so there is no npm token. Every package
-  needs its own trusted-publisher entry on npm, naming `release.yml` exactly. `GITHUB_TOKEN` is provided by
-  Actions.
-- The plain `v${version}` tag format continues the existing `v0.x` tag history (no migration/seeding
-  needed). Validate with `npx semantic-release --dry-run` at the root.

@@ -29,15 +29,7 @@ dependencies. One repo-wide version, released by semantic-release at the root.
 
 ## Layout
 
-| Path | Holds |
-| --- | --- |
-| `packages/graphql-casl/` | the runtime: a `graphql-middleware` plugin enforcing a `PermissionsMap`, plus the optional `/scoping`, `/envelop` and `/apollo` entries |
-| `packages/graphql-casl-codegen/` | a GraphQL Code Generator plugin that emits subject bindings |
-| `packages/*/src/`, `packages/*/test/` | sources, one module per responsibility, and their tests |
-| `packages/*/_agents/docs/` | pages for agents using that package; they ship with it |
-| `packages/graphql-casl/docs/guides/` | the runtime's longer guides, one page per topic; they do not ship |
-| `packages/graphql-casl/bench/` | benchmarks, never a gate |
-| `_agents/` | conventions and notes for work in this repo |
+Packages, folders, entry points, generated paths and CI are in [`_agents/map.md`](_agents/map.md).
 
 ## Always
 
@@ -66,6 +58,5 @@ dependencies. One repo-wide version, released by semantic-release at the root.
 
 ## Pointers
 
-- [`_agents/conventions.md`](_agents/conventions.md): the invariants, peer dependencies, commits, CI and
-  releases.
+- [`_agents/conventions.md`](_agents/conventions.md): peer dependencies, tests, docs and commits.
 - Deferred work: `packages/graphql-casl/TODO.md` and `_agents/*.todo.txt`.
