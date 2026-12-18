@@ -40,8 +40,10 @@ What it deliberately does not do, and what does it instead.
   Cerbos, OPA), and ownership enforced in the database (Postgres RLS, Hasura, PostGraphile) is stronger than any
   resolver gate, with this library as defence in depth on top.
 - No query cost, depth or rate limiting: use GraphQL Armor, graphql-query-complexity or graphql-depth-limit.
-- No SDL directives: permissions are built at runtime from the map.
-- No untyped ability, and no second condition language beside CASL's.
+- No SDL directives: permissions are built at runtime from the map
+  ([0012](decisions/0012-no-sdl-directives.md)).
+- No untyped ability, and no second condition language beside CASL's
+  ([0003](decisions/0003-the-ability-is-a-casl-mongoability.md)).
 - No runtime dependencies, and no dependency on a data layer: dialect adapters are documented recipes, not
   shipped packages.
 
