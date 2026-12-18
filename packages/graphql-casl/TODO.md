@@ -22,13 +22,6 @@ Two analysis-only workstreams, recorded but not scheduled:
   shield parity, most notably **post-execution rules** (authorize the resolved
   entity rather than the client-asserted args).
 
-- **[`_agents/arg-scoping.todo.txt`](../../_agents/arg-scoping.todo.txt)** — a
-  rule that merges the ability's filter into a resolver's *own* filter argument,
-  for generated CRUD schemas (drizzle-graphql, Prisma/Pothos CRUD) where you own
-  no resolver to call `accessibleBy` from. Design worked out; not started. Two
-  probed findings drive it: a `Rule` can already rewrite args, and rewritten args
-  bypass GraphQL input coercion, so a bad filter fails silently at the data layer.
-
 - **[`_agents/prior-art.todo.txt`](../../_agents/prior-art.todo.txt)** — systems
   that solve authorization a *different* way: Apollo Router's federation auth
   directives, Cerbos/Oso query plans, `@casl/prisma`, data-layer pushdown, and
@@ -121,6 +114,13 @@ A soundness pass, taken from the lists above:
   shape. Bench, 100 rows x 5 fields: 500 CASL checks become 1; `race(granted,
   fields)` runs 1.2–1.4x the `fields`-alone throughput across two passes, and
   `granted` alone lands within 8–17% of the unguarded baseline. Opt-in.
+
+- **Argument scoping** — the `/scoping` subpath export's `scopeArgs` merges the
+  ability's filter into a resolver's own filter argument, for generated CRUD
+  schemas where you own no resolver to call `accessibleBy` from, with leaf-aware
+  filter adapters in the core. Why it is shaped this way:
+  [`_agents/decisions/0007`](../../_agents/decisions/0007-argument-scoping-is-a-subpath-entry.md);
+  what to watch for: [`_agents/traps.md`](../../_agents/traps.md).
 
 - **Argument validation as a rule** (`shield-parity` S11) —
   `validateArgs(schema, options?)` is the `inputRule` counterpart, built on
