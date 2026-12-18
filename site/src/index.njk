@@ -1,0 +1,55 @@
+---
+layout: base.njk
+---
+<section class="hero project-hero">
+  <h1>{{ site.name }}</h1>
+  <p>{{ site.tagline }}</p>
+  <p class="cta">
+    <a class="button" href="#start">Get started</a>
+    <a class="button secondary" href="{{ site.repo }}" rel="noopener">GitHub ↗</a>
+  </p>
+</section>
+
+<section class="section">
+  <h2>What it does</h2>
+  <p class="section-intro">
+    Declare one rule per type or field in a single permissions map. Each rule runs
+    before its resolver, or on what the resolver loaded, and an error replaces what
+    the caller may not see. The subjects are your schema's own types, so nothing is
+    listed by hand. Rules guard resolvers: they are defense in depth, not a
+    replacement for ownership enforced in the data layer.
+  </p>
+
+  <ul class="card-grid">
+    <li>
+      <article class="card">
+        <h3>Typed from your schema</h3>
+        <p>Subjects, fields and conditions come from your generated resolver types, so a misspelled type, field or condition is a compile error. A Code Generator plugin writes the bindings.</p>
+      </article>
+    </li>
+    <li>
+      <article class="card">
+        <h3>Fits your server</h3>
+        <p>A graphql-middleware plugin out of the box, with entry points for Envelop and GraphQL Yoga, and for Apollo Server.</p>
+      </article>
+    </li>
+    <li>
+      <article class="card">
+        <h3>Row-level too</h3>
+        <p>When a list should return fewer rows rather than be denied, accessibleBy turns the caller's rules into a query filter for your resolver.</p>
+      </article>
+    </li>
+  </ul>
+</section>
+
+<section class="section" id="start">
+  <h2>Get started</h2>
+  <div class="prose">
+    <pre class="code"><code>npm install @vantreeseba/graphql-casl @casl/ability graphql graphql-middleware</code></pre>
+  </div>
+
+  <p class="readme-link">
+    Full documentation lives in the project README:
+    <a href="{{ site.repo }}#readme" rel="noopener">{{ site.repo }}</a>
+  </p>
+</section>
