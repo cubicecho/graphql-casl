@@ -18,7 +18,7 @@ The root `package.json` is private: it holds the shared dev tooling and scripts 
 | Folder | Holds |
 |---|---|
 | `packages/graphql-casl/src/` | The runtime's sources, one module per concept (below) |
-| `packages/graphql-casl/test/` | Its tests, one file per module |
+| `packages/graphql-casl/test/` | Its unit tests, grouped by feature through the public entries rather than one file per module (`permissions.test.ts` covers rules and `createCan`) |
 | `packages/graphql-casl/test/integration/` | Tests that run a whole schema through `applyPermissions` |
 | `packages/graphql-casl/test/recipes/` | Copy-paste recipes with their tests (the drizzle-graphql filter adapter); not exported |
 | `packages/graphql-casl/bench/` | Hot-path benchmarks, never a gate |

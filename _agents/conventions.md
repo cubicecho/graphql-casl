@@ -8,7 +8,7 @@ they override the `coding-standards` preferences for this project.
 
 | Rule | This project instead | Why |
 |---|---|---|
-| P21 (folders by concept) | The runtime's `packages/graphql-casl/src/` is flat: one module per concept, no subfolders, and its tests are one file per module in `packages/graphql-casl/test/` | Each subpath entry is one module that `package.json` `exports` names directly, and the library is small enough that a folder per concept would hold one file each |
+| P21 (folders by concept) | The runtime's `packages/graphql-casl/src/` is flat: one module per concept, no subfolders; its tests in `packages/graphql-casl/test/` are grouped by feature | Each subpath entry is one module that `package.json` `exports` names directly, and the library is small enough that a folder per concept would hold one file each |
 | P31 (errors crossing a trust boundary) | By default an error thrown by the resolver of a permitted field reaches the client unchanged (`allowExternalErrors: true`); masking is opt-in, or `strict: true` | Masking by default would silently swallow resolver errors for existing users; the default flips only at a major version. The app owns the trust boundary |
 
 ## Dependencies
