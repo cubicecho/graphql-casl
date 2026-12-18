@@ -13,8 +13,8 @@ Two analysis-only workstreams, recorded but not scheduled:
 - **[`_agents/shield-parity.todo.txt`](../../_agents/shield-parity.todo.txt)** —
   what `graphql-shield` has that this does not (combinators, `fallbackRule`,
   wildcards, rule caching, fragments, error control), verified against shield's
-  source. Includes a recorded design decision for the combinator work: an
-  additive `CheckableRule` rather than redefining `Rule` as a predicate.
+  source. The combinator design it led to is recorded in
+  [`_agents/decisions/0006`](../../_agents/decisions/0006-combinators-take-an-additive-checkablerule.md).
 
 - **[`_agents/ecosystem-parity.todo.txt`](../../_agents/ecosystem-parity.todo.txt)** —
   ideas from `graphql-authz`, Pothos `scope-auth` and `@envelop/generic-auth`,
