@@ -27,10 +27,6 @@ published `llms.txt` always matches.
 TypeScript 5 in strict mode, ESM only, Vitest, Biome, npm workspaces. The runtime has no runtime
 dependencies. One repo-wide version, released by semantic-release at the root.
 
-## Layout
-
-Packages, folders, entry points, generated paths and CI are in [`_agents/map.md`](_agents/map.md).
-
 ## Always
 
 - Run `npm run check`, `npm run build`, `npm run typecheck`, `npm run typecheck:tests` and `npm test` before
@@ -40,7 +36,7 @@ Packages, folders, entry points, generated paths and CI are in [`_agents/map.md`
 - Use Conventional Commits, one logical change each. They drive the release, and any release publishes
   every package.
 - Export through `src/index.ts`, or a subpath entry that the main one never imports.
-- Read [`_agents/conventions.md`](_agents/conventions.md) before changing behaviour, and keep it true.
+- Read the [project notes](#project-notes) before changing behaviour, and keep them true.
 
 ## Ask first
 
@@ -56,7 +52,16 @@ Packages, folders, entry points, generated paths and CI are in [`_agents/map.md`
 - Hand-edit or commit `llms.txt`, `_agents/docs/exports/` or `docs/api/`, write the version in prose, or
   edit the version or `CHANGELOG.md`; releases write those.
 
+## Project notes
+
+- [Vision](_agents/vision.md): what this is for, and what it won't do.
+- [Domain model](_agents/domain-model.md): concepts, actors, invariants, glossary.
+- [Map](_agents/map.md): packages, folders, entry points, generated paths, CI and releases.
+- [Decisions](_agents/decisions/): why things are the way they are.
+- [Conventions](_agents/conventions.md): where this project differs from the shared coding standards, which
+  library does each job, and house rules. These override the shared standards.
+- [Traps](_agents/traps.md): read before changing rules, argument scoping or the test setup.
+
 ## Pointers
 
-- [`_agents/conventions.md`](_agents/conventions.md): peer dependencies, tests, docs and commits.
 - Deferred work: `packages/graphql-casl/TODO.md` and `_agents/*.todo.txt`.
