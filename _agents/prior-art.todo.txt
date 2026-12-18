@@ -5,7 +5,7 @@ Status: REFERENCE + a few actionable items. No code written.
 Companion files:
   shield-parity.todo.txt     — feature gaps vs graphql-shield
   ecosystem-parity.todo.txt  — ideas from graphql-authz / Pothos / envelop
-  accessibleby.todo.txt      — row-level filtering (Workstream B)
+  decisions/0005-accessibleby-folds-the-rules-itself.md      — row-level filtering (Workstream B)
 
 Those two companions compare against libraries in the SAME niche (a
 graphql-middleware-shaped permission layer). This file looks at systems that
@@ -110,7 +110,7 @@ The plan response is:
 Clients convert that AST into a native query via per-ORM adapters (Prisma,
 Drizzle, Mongoose, SQLAlchemy, Convex).
 
-[ ] B-note1. THIS IS DIRECT VALIDATION OF accessibleby.todo.txt B2.
+[ ] B-note1. THIS IS DIRECT VALIDATION OF decisions/0005-accessibleby-folds-the-rules-itself.md (the fold).
         That plan already proposes returning the raw $and/$or condition tree and
         letting the consumer translate it. Cerbos is proof the design is right,
         and CASL's own rulesToQuery is the third independent instance of it
@@ -159,8 +159,8 @@ CASL author solving the same binding problem for a different target.
         choice this library currently makes by using createMongoAbility.
 
         IMPORTANT: this fork was already half-taken here and then lost.
-        _agents/graphqlability.todo.txt's "what shipped" section claims a bespoke
-        GqlOperators / gqlConditionsMatcher conditions language, and
+        A bespoke GqlOperators / gqlConditionsMatcher conditions language was
+        tried and deleted (_agents/decisions/0003-the-ability-is-a-casl-mongoability.md), and
         packages/graphql-casl/docs/api/ still has orphaned pages for
         GqlOperators, gqlConditionsMatcher, GqlConditionsFor and
         GqlFieldCondition — but src/graphqlAbility.ts actually uses CASL
@@ -282,7 +282,7 @@ preview of where a CASL-shaped library tends to end up.
 -----------------------------------------------------------------------
 WHAT THIS SURVEY ACTUALLY CHANGES
 -----------------------------------------------------------------------
-1. accessibleby.todo.txt B1 ("is row-level filtering in scope?") should stop
+1. decisions/0005-accessibleby-folds-the-rules-itself.md ("is row-level filtering in scope?") should stop
    being an open design question. Four independent systems converged on
    gate + filter as SEPARATE APIS over the same rules. Adopt Cerbos's
    three-state return (B-note2) and its fail-loudly rule (B-note3).

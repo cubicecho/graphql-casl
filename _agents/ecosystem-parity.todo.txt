@@ -27,7 +27,7 @@ authorization); Hasura & PostGraphile RLS (database-layer, different niche).
         already lets a rule await resolve() and then check. Side-effecting
         QUERIES remain undetectable and are documented as a caution.
         Still open from this item: masking a denied list ITEM instead of denying
-        the field (see E4 / accessibleby.todo.txt).
+        the field (see E4 / decisions/0005-accessibleby-folds-the-rules-itself.md).
 
 [ ] E1-orig. POST-EXECUTION RULES — authorize the RESOLVED ENTITY, not the
         client-asserted args.
@@ -49,7 +49,7 @@ authorization); Hasura & PostGraphile RLS (database-layer, different niche).
         graphql-authz's documented alternative for those cases is to query the
         DB inside a PRE-exec rule instead — worth documenting the same fork.
 
-        Cross-links: accessibleby.todo.txt (row-level filtering is the natural
+        Cross-links: decisions/0005-accessibleby-folds-the-rules-itself.md (row-level filtering is the natural
         sibling — deny a list ITEM vs. deny the whole field); E4 below (a denied
         item in a list wants masking, not a thrown error).
 
@@ -368,7 +368,7 @@ authorization); Hasura & PostGraphile RLS (database-layer, different niche).
 EXPLICIT NON-GOALS (record so they stop being re-proposed)
 ---------------------------------------------------------
 - Row/list-level filtering (accessibleBy): already tracked in
-  accessibleby.todo.txt. graphql-shield doesn't do it either. E1 and E3 both
+  decisions/0005-accessibleby-folds-the-rules-itself.md. graphql-shield doesn't do it either. E1 and E3 both
   brush against it — cross-link, don't duplicate.
 - Query cost / depth / rate limiting: GraphQL Armor,
   graphql-query-complexity, graphql-depth-limit. Adjacent hardening, NOT

@@ -261,49 +261,14 @@ TIER 3 — smaller
 [ ] S16-orig. allow / deny usable as combinator operands.
          Here: accept / deny exist and behave correctly, but they're plain
          middleware, so they cannot be operands of S1's combinators. Falls out
-         of the DESIGN DECISION below for free.
+         of the design decision (decisions/0006) for free.
 
 
-DESIGN DECISION (recorded — do not relitigate) — NOW IMPLEMENTED
-----------------------------------------------------------------
-Shipped as described, with two deviations: `fragment` was dropped from the
-options (it cannot work — see the FINDING under E2 in ecosystem-parity), and
-`cache` was deferred to S4b (since shipped — see S4b). Otherwise as written.
-
-For S1, the user chose the ADDITIVE `CheckableRule` approach over redefining
-`Rule` as a shield-style predicate:
-
-  export type RuleResult = boolean | string | Error;
-  export type Check =
-    (parent, args, context, info) => RuleResult | Promise<RuleResult>;
-
-  export interface CheckableRule extends Rule {   // still callable as middleware
-    readonly check: Check;
-    readonly ruleName: string;
-    readonly fragment?: string;
-  }
-
-  export function rule(check: Check, opts?: {
-    name?: string;
-    cache?: 'no_cache' | 'contextual' | 'strict' | ((p, a, c, i) => string);
-    fragment?: string;
-  }): CheckableRule;
-
-Rationale:
-  - Existing hand-written middleware `Rule`s keep compiling and working, so no
-    major version bump. The predicate-only alternative is breaking: accept/deny
-    signatures change and every hand-written Rule stops compiling.
-  - createCan's body is ALREADY a pure predicate (isAuthenticated +
-    ability.can), so lifting it to CheckableRule is mechanical, and it then
-    gains composition, caching and error control for free.
-  - Combinators reject a non-checkable operand LOUDLY at construction time,
-    naming the operand — never degrade silently.
-  - accept/deny become CheckableRules, which resolves S16.
-Honest cost: two rule kinds coexist, and the docs have to explain when you get
-which. Accepted.
-
-Semantics to implement when built: check() true -> resolve; false -> throw the
-effective fallback error; string -> new Error(string); Error -> throw it.
+DESIGN DECISION — recorded in
+_agents/decisions/0006-combinators-take-an-additive-checkablerule.md. Shipped as
+described there, except that `fragment` was dropped from the options (it cannot
+work — see the FINDING under E2 in ecosystem-parity), and `cache` shipped with
+S4b.
 
 
 SUGGESTED ORDER
@@ -315,7 +280,7 @@ SUGGESTED ORDER
    (envelop plugin), the only place selection-set injection can actually happen.
 3. [DONE] S2 + S3 + S13 + S15  (fallbackRule + wildcards + runtime schema
    validation; "deny by default" is now a real schema-coverage guarantee)
-4. [DONE] S1 + S16  (combinators, per the design decision above)
+4. [DONE] S1 + S16  (combinators, per decisions/0006)
 5. [DONE] S6-S10  (error control) — S8 shipped with the opposite default; see
    its entry.
 6. S11, S12, S13/P1, S14  (the rest)
