@@ -1,7 +1,7 @@
 Schema-driven condition typing (à la @casl/prisma) — exploration
 ================================================================
 Status: NOT STARTED. Raised by user during the GraphQLAbility redesign.
-Prereq context: GraphQLAbility redesign is DONE (see graphqlability.todo.txt).
+Prereq context: GraphQLAbility redesign is DONE (see decisions/0003-the-ability-is-a-casl-mongoability.md).
 
 CORRECTION (2026-08): this file was written against an intermediate design with
 a bespoke conditions language (GqlOperators / GqlConditionsFor). That language

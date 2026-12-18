@@ -159,8 +159,8 @@ CASL author solving the same binding problem for a different target.
         choice this library currently makes by using createMongoAbility.
 
         IMPORTANT: this fork was already half-taken here and then lost.
-        _agents/graphqlability.todo.txt's "what shipped" section claims a bespoke
-        GqlOperators / gqlConditionsMatcher conditions language, and
+        A bespoke GqlOperators / gqlConditionsMatcher conditions language was
+        tried and deleted (_agents/decisions/0003-the-ability-is-a-casl-mongoability.md), and
         packages/graphql-casl/docs/api/ still has orphaned pages for
         GqlOperators, gqlConditionsMatcher, GqlConditionsFor and
         GqlFieldCondition — but src/graphqlAbility.ts actually uses CASL
