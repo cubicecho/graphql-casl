@@ -2,34 +2,11 @@
 
 The invariants of this repo and why each holds. [AGENTS.md](../AGENTS.md) has the commands and boundaries.
 
-- [Library](#library)
 - [Dependencies](#dependencies)
 - [Tests and benchmarks](#tests-and-benchmarks)
 - [Documentation](#documentation)
 - [Commits](#commits)
 - [CI and releases](#ci-and-releases)
-
-## Library
-
-- All exports go through `src/index.ts`, except the runtime's optional subpath entries (`/scoping`,
-  `/envelop`, `/apollo`), which none of the main entry pulls in.
-- The library is **schema-agnostic**: type helpers (`SubjectName`, `SubjectMap`, `ArgsOf`, `ParentOf`,
-  `ContextOf`) are derived from the consumer's generated `Resolvers` / `ResolversTypes`. Never hardcode
-  domain type names in the library.
-- Subjects are detected by `__typename`: `createTyped()` tags objects with a required, narrowed
-  `__typename`, which CASL's `TaggedInterface` natively accepts (so no `__caslSubjectType__` is used).
-- `GraphQLAbility<SubjectMap>` is a CASL `MongoAbility` (built via `createMongoAbility`, so conditions use
-  CASL's mongo-query operators `$eq`/`$in`/`$gt`/… and its built-in `mongoQueryMatcher`);
-  `createGraphQLAbility` gives statically-typed `can`/`cannot` conditions via a `__typename`-tagged subject
-  tuple. There is no untyped ability path.
-- Rules are plain JSON: persist `builder.rules` / `ability.rules` and rehydrate with
-  `buildGraphQLAbility(rules)` (for DB-backed, cached-at-startup authorization).
-- `createCan` / `subjectsOf` / `createTyped` are factories bound to the consumer's context shape and
-  ability builder. Keep auth/ability logic out of the library core.
-- `accept` and `deny` are the always-pass / always-fail rule primitives.
-- Rules gate a whole field; `accessibleBy` is the row-level counterpart, handing a resolver a query filter
-  instead. Its `null` return means deny-all, not "no filter".
-- A failed auth check throws `Not authenticated`; a failed ability check throws `Forbidden`.
 
 ## Dependencies
 
