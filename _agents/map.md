@@ -1,8 +1,8 @@
 # Map
 
 Where things are in graphql-casl. This file lives at `_agents/map.md` and describes the code as it is on this
-branch. What the concepts are is in [domain-model.md](domain-model.md); why it is shaped this way, in the
-decision records. Every path in it is written from the repo root, folders with a trailing slash.
+branch. What the concepts are is in [domain-model.md](domain-model.md); why it is shaped this way, in
+[decisions/](decisions/). Every path in it is written from the repo root, folders with a trailing slash.
 
 ## Packages
 
