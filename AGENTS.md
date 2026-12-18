@@ -37,6 +37,7 @@ dependencies. One repo-wide version, released by semantic-release at the root.
 | `packages/*/_agents/docs/` | pages for agents using that package; they ship with it |
 | `packages/graphql-casl/docs/guides/` | the runtime's longer guides, one page per topic; they do not ship |
 | `packages/graphql-casl/bench/` | benchmarks, never a gate |
+| `site/` | the one-page project site (Eleventy, from cubesite), deployed to GitHub Pages; not a workspace, so `cd site && npm ci && npm run dev` |
 | `_agents/` | conventions and notes for work in this repo |
 
 ## Always

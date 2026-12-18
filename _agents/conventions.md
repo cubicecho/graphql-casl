@@ -78,7 +78,7 @@ The invariants of this repo and why each holds. [AGENTS.md](../AGENTS.md) has th
 
 ## CI and releases
 
-Three GitHub Actions workflows:
+Four GitHub Actions workflows:
 
 - **`.github/workflows/test.yml`** runs on every push: biome check, build, agent docs and package contents,
   typecheck, test, coverage (all via root scripts that fan out to workspaces), then publishes TypeDoc from
@@ -87,6 +87,11 @@ Three GitHub Actions workflows:
   `npx semantic-release` once at the repo root.
 - **`.github/workflows/bench.yml`** is manual (`workflow_dispatch`) only: it runs the hot-path benchmarks
   and publishes the table to the job summary. Never a gate.
+- **`.github/workflows/pages.yml`** builds `site/` and deploys it to GitHub Pages
+  (https://cubicecho.github.io/graphql-casl/) on a push to `main` that touches `site/**` or the workflow.
+  It comes from [cubesite](https://github.com/cubicecho/cubesite), as do `site/src/css/cubesite.css`,
+  `site/src/assets/` and `site/src/_includes/mark.njk`: don't hand-edit those; re-sync them with cubesite's
+  `scripts/scaffold.mjs --theme`. Biome skips the vendored CSS and SVGs.
 
 Releases use a **single, repo-wide version** ([semantic-release](https://semantic-release.gitbook.io/) at
 the root, `.releaserc.json`): one `v${version}` git tag and one GitHub release drive the version, and
