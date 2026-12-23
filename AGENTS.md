@@ -27,18 +27,6 @@ published `llms.txt` always matches.
 TypeScript 5 in strict mode, ESM only, Vitest, Biome, npm workspaces. The runtime has no runtime
 dependencies. One repo-wide version, released by semantic-release at the root.
 
-## Layout
-
-| Path | Holds |
-| --- | --- |
-| `packages/graphql-casl/` | the runtime: a `graphql-middleware` plugin enforcing a `PermissionsMap`, plus the optional `/scoping`, `/envelop` and `/apollo` entries |
-| `packages/graphql-casl-codegen/` | a GraphQL Code Generator plugin that emits subject bindings |
-| `packages/*/src/`, `packages/*/test/` | sources, one module per responsibility, and their tests |
-| `packages/*/_agents/docs/` | pages for agents using that package; they ship with it |
-| `packages/graphql-casl/docs/guides/` | the runtime's longer guides, one page per topic; they do not ship |
-| `packages/graphql-casl/bench/` | benchmarks, never a gate |
-| `_agents/` | conventions and notes for work in this repo |
-
 ## Always
 
 - Run `npm run check`, `npm run build`, `npm run typecheck`, `npm run typecheck:tests` and `npm test` before
@@ -48,7 +36,7 @@ dependencies. One repo-wide version, released by semantic-release at the root.
 - Use Conventional Commits, one logical change each. They drive the release, and any release publishes
   every package.
 - Export through `src/index.ts`, or a subpath entry that the main one never imports.
-- Read [`_agents/conventions.md`](_agents/conventions.md) before changing behaviour, and keep it true.
+- Read the [project notes](#project-notes) before changing behaviour, and keep them true.
 
 ## Ask first
 
@@ -64,8 +52,16 @@ dependencies. One repo-wide version, released by semantic-release at the root.
 - Hand-edit or commit `llms.txt`, `_agents/docs/exports/` or `docs/api/`, write the version in prose, or
   edit the version or `CHANGELOG.md`; releases write those.
 
+## Project notes
+
+- [Vision](_agents/vision.md): what this is for, and what it won't do.
+- [Domain model](_agents/domain-model.md): concepts, actors, invariants, glossary.
+- [Map](_agents/map.md): packages, folders, entry points, generated paths, CI and releases.
+- [Decisions](_agents/decisions/): why things are the way they are.
+- [Conventions](_agents/conventions.md): where this project differs from the shared coding standards, which
+  library does each job, and house rules. These override the shared standards.
+- [Traps](_agents/traps.md): read before changing rules, argument scoping or the test setup.
+
 ## Pointers
 
-- [`_agents/conventions.md`](_agents/conventions.md): the invariants, peer dependencies, commits, CI and
-  releases.
 - Deferred work: `packages/graphql-casl/TODO.md` and `_agents/*.todo.txt`.
