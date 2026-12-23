@@ -31,3 +31,12 @@ is fixed so a trap can no longer happen, remove its entry.
 - **Avoid it by:** passing the value through `settledResult` and `recordsIn` before looking at a record, and
   returning what `settledResult` returned, since a generator can only be read once.
 - **Where:** `packages/graphql-casl/src/resolvedValue.ts::settledResult`
+
+## A promise may be a function
+
+- **Symptom:** a check that settles to `false` allows the field, or a rule on the resolved value returns a row
+  it should deny.
+- **Cause:** GraphQL awaits anything with a `then` method, functions included. A test that starts with
+  `typeof value === 'object'` takes a callable promise for a plain value, and a function is truthy.
+- **Avoid it by:** accepting both objects and functions when testing for a promise.
+- **Where:** `packages/graphql-casl/src/rules.ts::isThenable`
