@@ -484,7 +484,7 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
 
   /** Shared prologue: authenticate, then get the request's ability. */
   async function authorize(context: TContext): Promise<AbilityLike> {
-    if (isAuthenticated(context) === false) {
+    if (!isAuthenticated(context)) {
       throw denialOf(NOT_AUTHENTICATED);
     }
     return resolveAbility(context);
@@ -499,7 +499,7 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
     context: TContext,
     decide: (ability: AbilityLike) => RuleResult,
   ): RuleResult | Promise<RuleResult> {
-    if (isAuthenticated(context) === false) {
+    if (!isAuthenticated(context)) {
       return new Error(NOT_AUTHENTICATED);
     }
     const ability = resolveAbility(context);
@@ -670,7 +670,7 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
           ? getSubjectData(candidate as TResult, parent as TParent)
           : (candidate as Partial<TSubjectMap[K]>);
         const instance = tag(subject, data);
-        if (ability.can(action, instance) === false) {
+        if (!ability.can(action, instance)) {
           // Marked as a denial so the error-control and masking options in
           // `applyPermissions` can tell it apart from a rule that broke.
           throw denialOf(reasonFor(ability, action, instance) ?? false);
