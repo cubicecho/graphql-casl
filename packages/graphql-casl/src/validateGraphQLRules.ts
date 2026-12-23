@@ -1,15 +1,9 @@
 /**
- * Validating stored ability rules against the schema.
+ * Checks stored ability rules against the schema, as `validatePermissions` checks the map.
  *
  * @remarks
- * `createGraphQLAbility` types `can`/`cannot` against the subject map, but rules
- * that live in a database are edited outside the type system and rehydrated
- * with `buildGraphQLAbility`, which accepts anything. A stale rule fails
- * *silently*: a condition on a field that has since been renamed never
- * matches, so the rule grants nothing; a subject that no longer exists is never
- * asked about; an operator CASL does not know throws on the first `can()` that
- * reaches it, mid-request. This module re-checks the rules against the runtime
- * `GraphQLSchema`, the way `validatePermissions` re-checks the map.
+ * `buildGraphQLAbility` accepts any rule, and a stale one fails silently: a condition on a renamed field
+ * never matches, and a subject that no longer exists is never asked about.
  */
 
 import {
@@ -33,36 +27,25 @@ export interface ValidateGraphQLRulesOptions {
   /**
    * Whether a condition's field names are checked against the subject type.
    *
-   * @remarks
-   * `'schema'` (the default) requires every path in `conditions` to name a
-   * field of the subject — and, for a dotted path, a field of each type along
-   * the way. `'none'` checks only the shape of the conditions (the operators,
-   * `$and`/`$or`/`$nor` groups) and lets any field name through.
+   * @defaultValue `'schema'`
    *
-   * Use `'none'` when subjects are database models rather than GraphQL types —
-   * codegen `mappers`, say — and a rule legitimately conditions on a column the
-   * schema does not expose. Subject and `fields` names are always checked;
-   * those *are* schema names.
+   * @remarks
+   * `'schema'` requires every path in `conditions` to name a field, along the whole dotted path. `'none'`
+   * checks only the operators and lets any field name through, for subjects that are database models with
+   * columns the schema does not expose. Subjects and `fields` are always checked.
    */
   readonly conditionFields?: 'schema' | 'none';
 
   /**
    * Which condition operators a rule may use.
    *
+   * @defaultValue `'matcher'`
+   *
    * @remarks
-   * `'matcher'` (the default) accepts every operator CASL's matcher knows,
-   * which is all a rule needs to be *checked* — `can()`, `createCan`.
-   *
-   * `'leaf'` accepts only the operators a leaf filter adapter is handed, so it
-   * also reports `$not`, `$mod` and `$options`. Use it when the rules are
-   * folded into a query filter by `accessibleBy` or `scopeArgs` with a leaf
-   * adapter: the walker throws on those three, per request, rather than drop a
-   * condition and widen access. A skeleton adapter passes conditions through
-   * untranslated and needs no more than `'matcher'`.
-   *
-   * The conditions under an `$elemMatch` are not held to the shorter list: the
-   * walker hands them to the adapter's `leaf` as written, so whether they
-   * translate is up to the adapter.
+   * `'matcher'` accepts every operator CASL's matcher knows. `'leaf'` accepts only those a leaf filter
+   * adapter is handed, so it also reports `$not`, `$mod` and `$options`; use it when `accessibleBy` or
+   * `scopeArgs` folds the rules with a leaf adapter. Conditions under an `$elemMatch` are not held to the
+   * shorter list.
    */
   readonly operators?: 'matcher' | 'leaf';
 }
@@ -120,40 +103,16 @@ interface ConditionChecks {
 }
 
 /**
- * Checks stored {@link GraphQLRule}s against a schema and throws
- * {@link PermissionsError} if any of them could not do what it says.
+ * Checks stored {@link GraphQLRule}s against a schema.
  *
  * @param schema - The schema the rules are checked against.
- * @param rules - The stored rules, as loaded — typing is deliberately loose.
- * @param options - See {@link ValidateGraphQLRulesOptions}.
- * @throws {@link PermissionsError} Aggregating *every* problem, not just the first.
+ * @param rules - The stored rules, as loaded.
+ * @param [options] - The {@link ValidateGraphQLRulesOptions}.
+ * @throws {@link PermissionsError} If any rule could not do what it says; it lists *every* problem.
  *
  * @remarks
- * `buildGraphQLAbility` accepts whatever it is given, and CASL evaluates rules
- * lazily, so a stale rule is not an error — it is a rule that silently never
- * grants. That is the wrong failure mode for rows edited outside the type
- * system, which is what DB-backed rules are. Call this on the rows before (or
- * after) rehydrating them, ideally at startup and in a test.
- *
- * Checked, per rule:
- * - the shape: an object with a string (or string array) `action` and `subject`,
- *   a boolean `inverted` and a string `reason` if present;
- * - `action` is one of {@link Actions};
- * - `subject` is `'all'` or an object type in the schema — not a root operation
- *   type, an interface or a union (subjects are detected by `__typename`, which
- *   is always a concrete type, so a rule on an interface never matches);
- * - each of `fields` is a field of the subject (`*` patterns are let through);
- * - `conditions` uses only operators CASL's matcher knows, does not mix
- *   operators with plain keys, and — by default — names only fields of the
- *   subject, following dotted paths through object-typed fields. See
- *   {@link ValidateGraphQLRulesOptions.conditionFields} to relax that last check
- *   when subjects are database models rather than GraphQL types, and
- *   {@link ValidateGraphQLRulesOptions.operators} to tighten the first when a
- *   leaf adapter folds the rules into a query filter.
- *
- * Every problem is reported at once, labelled by the rule's index in the array.
- * Condition *values* are not checked against field types; CASL compares them
- * structurally at check time.
+ * Per rule it checks the shape, the action, the subject, the `fields`, and the operators and field names
+ * in `conditions`. Condition *values* are not checked. Call it where the rules are loaded, and in a test.
  *
  * @example
  * ```ts
@@ -260,8 +219,7 @@ function collectRuleProblems(
 }
 
 /**
- * Resolves a subject name to the object type it names, reporting why it cannot
- * be a subject otherwise. Mirrors what `SubjectName` excludes at the type level.
+ * Resolves a subject name to the object type it names, reporting why it cannot be a subject otherwise.
  *
  * @param schema - The schema.
  * @param name - The subject name.
@@ -295,8 +253,7 @@ function subjectType(schema: GraphQLSchema, name: string, label: string, problem
 }
 
 /**
- * One condition object — an implicit AND over its keys. `types` is what a
- * path is checked against, or `undefined` to check only shape and operators.
+ * Checks one condition object, an implicit AND over its keys.
  *
  * @param conditions - The condition object.
  * @param types - The subject types, or `undefined` to skip path checks.
@@ -338,22 +295,16 @@ function walkConditions(
 }
 
 /**
- * Follows a dotted path from each subject type, reporting the first segment
- * that is not a field.
+ * Follows a dotted path from each subject type, reporting the first segment that is not a field.
  *
  * @param path - The dotted field path.
  * @param types - The types the path starts from.
  * @param label - The rule's label.
  * @param problems - Appended to.
- * @returns The types at the end of the path, or `undefined` after reporting.
+ * @returns The types the path ends on, or `undefined` when nothing further can be checked.
  *
  * @remarks
- * Returns the named types the path ends on, for `$elemMatch` to descend into —
- * or `undefined` when nothing further can be checked.
- *
- * The walk stops, and accepts the rest of the path, at a type it cannot look
- * inside: a scalar (a `JSON` column has whatever keys it has), an enum, or a
- * union.
+ * The rest of the path is accepted at a type with no fields to look inside: a scalar, an enum or a union.
  */
 function resolvePath(
   path: string,
@@ -392,9 +343,7 @@ function resolvePath(
 }
 
 /**
- * One `field: <rhs>` entry. A bare value, an array, or a nested object without
- * `$` keys is an equality comparison and needs no checking; an object of `$`
- * keys is a set of operators, each of which must be one CASL knows.
+ * Checks one `field: value` entry, whose value is a set of operators or a bare equality.
  *
  * @param path - The field path, for the message.
  * @param value - The right-hand side.
@@ -437,8 +386,7 @@ function checkOperators(
       checkOperators(path, operand, leaves, leafOnly, label, problems);
     } else if (operator === '$elemMatch') {
       if (isPlainObject(operand)) {
-        // The leaf walker hands this operand to the adapter as written, so what
-        // it may hold is the adapter's business, not the walker's operator list.
+        // A leaf adapter receives this operand as written, so its shorter operator list does not apply.
         walkConditions(operand, leaves, false, label, problems);
       } else {
         problems.push(
@@ -450,9 +398,7 @@ function checkOperators(
 }
 
 /**
- * A string or array-of-strings rule property as a list, or `undefined` after
- * reporting that it is neither. `action`, `subject` and `fields` all take this
- * shape in CASL.
+ * Reads `action`, `subject` or `fields`, each a string or an array of strings, as a list.
  *
  * @param value - The property's value.
  * @param property - Its name, for the message.
@@ -486,7 +432,7 @@ function stringList(
 }
 
 /**
- * `Rule 2 (\`update\` on \`Note\`)`, or just `Rule 2` when the rule cannot say.
+ * Names a rule for a problem message: its index, action and subject, or its index alone.
  *
  * @param rule - The stored rule.
  * @param index - Its position.
