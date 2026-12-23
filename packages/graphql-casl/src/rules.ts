@@ -1,7 +1,6 @@
 /**
- * The `graphql-middleware` rule layer: the {@link Rule} shape, the
- * {@link PermissionsMap} assembled from rules, and the {@link accept} / {@link deny}
- * primitives. Applying a map to a schema lives in `./applyPermissions.js`.
+ * The `graphql-middleware` rule layer: the {@link Rule} shape, the {@link PermissionsMap} assembled from
+ * rules, and the {@link accept} and {@link deny} primitives.
  */
 
 import type { GraphQLResolveInfo } from 'graphql';
@@ -19,15 +18,9 @@ type ResolveFn = (
  * The callable middleware form used in {@link PermissionsMap} entries.
  *
  * @remarks
- * A rule receives the wrapped `resolve` function plus the standard resolver
- * arguments. It either calls `resolve(...)` to allow the field, or throws to
- * deny it. `createCan` produces rules that enforce CASL abilities;
- * {@link accept} and {@link deny} are the always-pass / always-fail primitives.
- *
- * The declared return type is a promise, and a denial is always delivered as a
- * rejection. An *allowed* field, though, may hand back whatever `resolve`
- * returned — a plain value when the resolver is synchronous — exactly as a
- * GraphQL resolver may. Callers `await` the result, which handles both.
+ * A rule receives the wrapped `resolve` plus the standard resolver arguments. It calls `resolve(...)` to
+ * allow the field, or rejects to deny it. An allowed field may hand back a plain value when the resolver is
+ * synchronous, as a GraphQL resolver may.
  */
 export type Rule = (
   resolve: ResolveFn,
@@ -43,26 +36,13 @@ export type Rule = (
  * What a {@link Check} may return.
  *
  * @remarks
- * `true` allows the field. `false` denies it with the default `Forbidden`
- * error, a `string` denies it with that message, and an `Error` is thrown as-is
- * — so a check can supply its own `GraphQLError` with extensions and a code.
- *
- * A {@link Check}'s `context` is `any`, so a value outside this union can still
- * reach here — `ctx.auth?.root` is `any`, and `undefined` at runtime. Any such
- * value is read for its truthiness, which makes `undefined` and `null` deny with
- * the default `Forbidden` rather than crash. Return a `boolean` to stay on
- * contract; the coercion is a safety net, not a second supported form.
+ * `true` allows the field. `false` denies it with `Forbidden`, a `string` denies it with that message, and
+ * an `Error` is thrown as it is. Any other value that slips past the types is read for its truthiness, so
+ * `undefined` and `null` deny.
  */
 export type RuleResult = boolean | string | Error;
 
-/**
- * The predicate behind a {@link CheckableRule}: the standard resolver arguments
- * *without* `resolve`, answering "may this field be resolved?".
- *
- * @remarks
- * Because it cannot call the resolver, a check can be evaluated speculatively —
- * which is what lets {@link CheckableRule}s be combined.
- */
+/** The predicate behind a {@link CheckableRule}: the standard resolver arguments *without* `resolve`. */
 export type Check = (
   parent: unknown,
   args: unknown,
@@ -75,15 +55,9 @@ export type Check = (
  * A {@link Rule} that also exposes its decision as a standalone {@link Check}.
  *
  * @remarks
- * A plain `Rule` denies by *throwing*, and the only way to ask it for a verdict
- * is to run it — which lets it call the resolver. A `CheckableRule` can be asked
- * without that side effect, so it can be an operand of `and` / `or` / `not` /
- * `chain` / `race`.
- *
- * Both forms remain valid map entries. Rules built by {@link rule}, by
- * `createCan`, and the {@link accept} / {@link deny} primitives are checkable;
- * hand-written middleware and `createCan(...).onResult` rules are not, because
- * they need the resolver to reach their decision.
+ * It can be asked for a verdict without running the resolver, so it can be an operand of `and`, `or`,
+ * `not`, `chain` and `race`. {@link rule}, `createCan(...)`, {@link accept} and {@link deny} are checkable.
+ * Hand-written middleware and `createCan(...).onResult` are not.
  */
 export interface CheckableRule extends Rule {
   /** The decision, callable without running the resolver. */
@@ -93,17 +67,10 @@ export interface CheckableRule extends Rule {
 }
 
 /**
- * Marks an error as a rule's *denial* rather than a failure of the rule itself
- * or of the resolver beneath it.
+ * Marks an error as a rule's *denial*, not a failure of the rule or of the resolver beneath it.
  *
  * @remarks
- * Those three are indistinguishable once they are all just thrown errors, and
- * `applyPermissions` has to treat them differently: a denial is the system
- * working, the other two are not.
- *
- * The value records whether the check named the error (a string or an `Error`)
- * or merely returned `false` — only the latter is replaced by a `fallbackError`,
- * since a rule that said what it meant should not be overruled.
+ * The value records whether the check named the error. `fallbackError` replaces only a denial that did not.
  */
 const DENIAL: unique symbol = Symbol.for('graphql-casl.denial');
 
@@ -118,11 +85,10 @@ export const DenialKind = { Default: 'default', Explicit: 'explicit' } as const;
 export type DenialKind = (typeof DenialKind)[keyof typeof DenialKind];
 
 /**
- * Reads the denial marker off an error. `undefined` means the error is not a
- * denial — it came from a broken rule or from the resolver. Internal.
+ * Reads the denial marker off an error. Internal.
  *
  * @param error - The thrown value.
- * @returns The kind, or `undefined` when it is not a denial.
+ * @returns The kind, or `undefined` when the error came from a broken rule or from the resolver.
  */
 export function denialKindOf(error: unknown): DenialKind | undefined {
   if (typeof error !== 'object' || error === null) {
@@ -139,9 +105,7 @@ export function denialKindOf(error: unknown): DenialKind | undefined {
  * @returns The same error.
  *
  * @remarks
- * An already-marked error keeps its original kind: a combinator re-normalizes
- * the error its operand produced, and an operand that named its denial should
- * not be demoted to a replaceable default on the way out.
+ * An already-marked error keeps its kind, because a combinator marks the error its operand produced again.
  */
 function markDenial(error: Error, kind: DenialKind): Error {
   if (denialKindOf(error) !== undefined) {
@@ -152,12 +116,10 @@ function markDenial(error: Error, kind: DenialKind): Error {
 }
 
 /**
- * Whether a {@link RuleResult} allows the field. The same reading as
- * {@link denialFrom}, without building the error — for a caller that is going
- * to mask the denial and never needs one. Internal.
+ * Whether a {@link RuleResult} allows the field, without building an error. Internal.
  *
  * @param result - What the check returned.
- * @returns `true` only for `true`.
+ * @returns `true` for `true`, and for a truthy value that is not a string or an `Error`.
  */
 export function passes(result: RuleResult): boolean {
   if (result === true) {
@@ -170,9 +132,7 @@ export function passes(result: RuleResult): boolean {
 }
 
 /**
- * Normalizes a {@link RuleResult} into the error to throw, or `undefined` when
- * the check passed. Internal — shared with the combinators, not re-exported from
- * the package entry point.
+ * Normalizes a {@link RuleResult} into the error to throw. Internal.
  *
  * @param result - What the check returned.
  * @returns The denial, or `undefined` for a pass.
@@ -201,27 +161,9 @@ export function denialOf(result: RuleResult): Error {
  * How long one rule may reuse a check's answer.
  *
  * @remarks
- * The default is `'no_cache'`: a rule attached to a *type* runs once per field
- * per object, so a 100-row list with 5 selected fields evaluates it 500 times.
- * That is free for a synchronous role check and expensive for the async rules
- * this library encourages — a policy-engine round trip, a row load.
- *
- * - `'no_cache'` — evaluate every time. The safe default; a check that reads
- *   something mutable, or that must observe every field, needs this.
- * - `'contextual'` — once per request. Correct when the answer depends only on
- *   the context: `isAuthenticated`, `hasRole`, an org-membership lookup.
- * - `'strict'` — once per request per `(parent, args)`. Correct when the answer
- *   depends on the row being authorized, and still collapses the *fields* of one
- *   row into a single evaluation. The field name is *not* part of the key: a
- *   check that reads `info.fieldName` needs `'no_cache'` or a {@link CacheKey}.
- *
- * A {@link CacheKey} function replaces `'strict'`'s key with one of your own.
- *
- * Caching is per rule and per request: entries hang off the context object in a
- * `WeakMap`, so they are unreachable once the request is. A context that is not
- * an object cannot be a `WeakMap` key, so such a rule is simply never cached.
- *
- * The object names each mode: `cache: CacheMode.Contextual`.
+ * `'no_cache'` evaluates it every time. `'contextual'` evaluates it once per request, for an answer that
+ * depends only on the context. `'strict'` evaluates it once per request for each parent and set of
+ * arguments; the field name is not part of that key.
  */
 export const CacheMode = {
   NoCache: 'no_cache',
@@ -231,19 +173,11 @@ export const CacheMode = {
 export type CacheMode = (typeof CacheMode)[keyof typeof CacheMode];
 
 /**
- * A custom cache key for {@link rule}'s `cache` option — the same escape hatch
- * `graphql-shield` offers when a function is passed as `cache`.
+ * A custom cache key for {@link rule}'s `cache` option.
  *
  * @remarks
- * The check is evaluated once per request per distinct key. Keys compare with
- * `Map` semantics: primitives by value, objects by identity — so return a
- * string, a number, or the object whose identity you mean. Return `undefined`
- * to skip the cache for that call.
- *
- * Use it when the built-in `'strict'` key — parent identity plus the field's
- * arguments — is wrong in either direction: too coarse when the answer depends
- * on `info.fieldName`, too fine when rows from different parents share an
- * answer, e.g. a check that only cares about `parent.orgId`.
+ * The check is evaluated once per request per distinct key. Primitives compare by value and objects by
+ * identity, and `undefined` skips the cache for that call.
  *
  * @example
  * ```ts
@@ -365,15 +299,8 @@ function hasKeys(value: object): boolean {
  * @returns The caching check.
  *
  * @remarks
- * The *pending promise* is stored rather than the resolved value, so concurrent
- * field resolutions on one list share a single in-flight call instead of
- * stampeding — which is the whole point on a rule that calls out to a policy
- * engine. A rejection is cached alongside, so a broken check fails the request
- * once rather than 500 times; the next request starts clean.
- *
- * A check that answers synchronously is stored as its value, so the cached
- * answer is handed back without a promise hop — and {@link rule} then resolves
- * the field synchronously too.
+ * A pending answer is stored as its promise, so concurrent fields share one call, and a rejection is
+ * kept for the request. A synchronous answer is stored as its value, so a hit costs no promise.
  */
 function memoize(check: Check, mode: Exclude<CacheMode, 'no_cache'> | CacheKey): Check {
   type Answer = RuleResult | Promise<RuleResult>;
@@ -387,9 +314,7 @@ function memoize(check: Check, mode: Exclude<CacheMode, 'no_cache'> | CacheKey):
     // One slot per request; the parent and args are irrelevant by definition.
     const byContext = new WeakMap<object, Answer>();
     return (parent, args, context, info) => {
-      // No object to hang the cache off — a request-scoped cache is not
-      // available, so evaluate as if uncached rather than leaking entries into
-      // a global map.
+      // A context that is not an object cannot key the cache, so the check runs uncached.
       if (!isWeakKey(context)) {
         return check(parent, args, context, info);
       }
@@ -403,9 +328,8 @@ function memoize(check: Check, mode: Exclude<CacheMode, 'no_cache'> | CacheKey):
     };
   }
 
-  // 'strict' keys on the parent's identity and the field's arguments; a custom
-  // key function keys on whatever it returns. Both share one shape: a map per
-  // request, a map per parent (or per custom key), an answer per argument key.
+  // 'strict' keys on the parent's identity and the arguments, a key function on what it returns. Both
+  // use a map per request, then one per parent or custom key, then an answer per argument key.
   const keyOf = typeof mode === 'function' ? mode : undefined;
   const byContext = new WeakMap<object, Map<unknown, Map<string, Answer>>>();
   return (parent, args, context, info) => {
@@ -442,36 +366,40 @@ function memoize(check: Check, mode: Exclude<CacheMode, 'no_cache'> | CacheKey):
 
 /** Options for {@link rule}. */
 export interface RuleOptions {
-  /** Labels the rule in combinator error messages. Defaults to the check's name. */
+  /**
+   * Labels the rule in combinator error messages.
+   *
+   * @defaultValue the check's own `name`
+   */
   name?: string;
   /**
-   * Reuses the check's answer within a request: a {@link CacheMode}, or a
-   * {@link CacheKey} function for a key of your own. Default `'no_cache'`.
+   * Reuses the check's answer within a request: a {@link CacheMode}, or a {@link CacheKey} function.
+   *
+   * @defaultValue `'no_cache'`
    */
   cache?: CacheMode | CacheKey;
 }
 
 /**
- * Marks a rule whose middleware is exactly "run `.check`, then `resolve`" — the
- * ones {@link rule} builds. `applyPermissions` reads it to take a fast path that
- * asks the check directly, which a hand-written {@link CheckableRule} whose
- * middleware does more than that must not be given. Internal.
+ * Marks a rule whose middleware is exactly "run `.check`, then `resolve`". Internal.
+ *
+ * @remarks
+ * `applyPermissions` asks such a rule's check directly. A hand-written {@link CheckableRule} whose
+ * middleware does more must not carry the mark.
  */
 export const PLAIN_RULE: unique symbol = Symbol.for('graphql-casl.plainRule');
 
 /**
- * Wraps a {@link Check} into a {@link CheckableRule} — a rule usable directly in
- * a `PermissionsMap` *and* as an operand of the combinators.
+ * Wraps a {@link Check} into a {@link CheckableRule}, usable in a `PermissionsMap` and as an operand of
+ * the combinators.
  *
  * @param check - The predicate. See {@link RuleResult} for what it may return.
- * @param options - See {@link RuleOptions}.
+ * @param [options] - The {@link RuleOptions}.
  * @returns A checkable rule.
  *
  * @remarks
- * The check runs before the resolver; a denial rejects and the resolver never
- * runs. An error raised *inside* the check propagates unchanged rather than
- * being converted into a denial, so a broken check is not silently mistaken for
- * a legitimate `Forbidden`.
+ * The check runs before the resolver, which never runs on a denial. An error raised *inside* the check
+ * propagates unchanged and is not a denial.
  *
  * @example
  * ```ts
@@ -484,20 +412,17 @@ export const PLAIN_RULE: unique symbol = Symbol.for('graphql-casl.plainRule');
  */
 export function rule(check: Check, options?: RuleOptions): CheckableRule {
   const mode = options?.cache ?? CacheMode.NoCache;
-  // Memoize the *check*, not the middleware: the combinators call `.check`
-  // directly, so caching applied any higher up would not reach an operand.
+  // The combinators call `.check` directly, so the cache wraps the check, not the middleware.
   const cached = mode === CacheMode.NoCache ? check : memoize(check, mode);
   const middleware: Rule = (resolve, parent, args, context, info) => {
     let answer: RuleResult | Promise<RuleResult>;
     try {
       answer = cached(parent, args, context, info);
     } catch (error) {
-      // A check that broke still fails the field by rejection, as it always has.
+      // A check that broke fails the field by rejection, never by a synchronous throw.
       return Promise.reject(error);
     }
-    // A synchronous answer skips the microtask an `await` would cost — on a
-    // 100-row list with 5 guarded fields that is 500 promise hops — while a
-    // denial is still delivered as a rejection, never a synchronous throw.
+    // A synchronous answer costs no promise, and a denial is still delivered as a rejection.
     if (!isThenable(answer)) {
       const denial = denialFrom(answer);
       return denial ? Promise.reject(denial) : resolve(parent, args, context, info);
@@ -518,9 +443,7 @@ export function rule(check: Check, options?: RuleOptions): CheckableRule {
 }
 
 /**
- * Narrows a {@link Rule} to a {@link CheckableRule}. The combinators use this to
- * reject an un-combinable operand at construction time rather than at request
- * time.
+ * Whether a value is a {@link CheckableRule}, so the combinators accept it as an operand.
  *
  * @param value - The value to test.
  * @returns `true` when it was built by `rule()` or a combinator.
@@ -529,27 +452,18 @@ export function isCheckableRule(value: unknown): value is CheckableRule {
   return typeof value === 'function' && typeof (value as CheckableRule).check === 'function';
 }
 
-/**
- * An always-pass {@link CheckableRule}: invokes the wrapped resolver
- * unconditionally. Use for public fields that need no authorization.
- */
+/** An always-pass {@link CheckableRule}, for public fields that need no authorization. */
 export const accept: CheckableRule = rule(() => true, { name: 'accept' });
 
-/**
- * An always-fail {@link CheckableRule}: denies with `Forbidden` without invoking
- * the resolver. Use to block a field for every caller.
- */
+/** An always-fail {@link CheckableRule}: denies with `Forbidden` without running the resolver. */
 export const deny: CheckableRule = rule(() => false, { name: 'deny' });
 
 /**
  * Resolver-map keys that are *not* schema fields.
  *
  * @remarks
- * `typescript-resolvers` emits `__isTypeOf` on object types and `__resolveType`
- * on interfaces and unions. They are abstract-type discriminators, not fields, so
- * `graphql-middleware` has nothing to wrap for them — a rule attached to one is
- * silently dead code. {@link PermissionsMap} excludes them so that mistake is a
- * compile error instead.
+ * `typescript-resolvers` emits `__isTypeOf` on object types and `__resolveType` on interfaces and unions.
+ * Nothing resolves them, so a rule attached to one would never run.
  */
 type ResolverInternalKeys = '__isTypeOf' | '__resolveType';
 
@@ -568,11 +482,7 @@ export const WILDCARD: Wildcard = '*';
 /** A type's guardable field names: its resolver keys, minus the discriminators. */
 type FieldNamesOf<TFields> = Exclude<keyof NonNullable<TFields>, ResolverInternalKeys>;
 
-/**
- * Every guardable field name in the schema. Used to type the field keys under a
- * wildcard type (`{ '*': { id: rule } }`), which are not tied to one type but
- * still have to name a field that exists somewhere.
- */
+/** Every guardable field name in the schema, for the field keys under a wildcard type. */
 type AnyFieldName<TResolvers> = {
   [TypeName in keyof TResolvers]: FieldNamesOf<TResolvers[TypeName]>;
 }[keyof TResolvers];
@@ -581,20 +491,9 @@ type AnyFieldName<TResolvers> = {
  * The loose stand-in for a generated `Resolvers` type.
  *
  * @remarks
- * `PermissionsMap<AnyResolvers>` accepts any type and field name, so the map
- * compiles without codegen. Nothing is lost at *runtime*: `applyPermissions`
- * walks the real schema and raises an aggregated `PermissionsError` for every
- * key that does not exist, so a stale key still fails — at startup rather than
- * at build.
- *
- * This is the intended starting point on a large generated CRUD schema
- * (Prisma/TypeGraphQL, Pothos CRUD, drizzle-graphql), where running
- * `typescript-resolvers` over the whole surface is a project of its own. Swap in
- * your generated `Resolvers` when you have them and the same map starts being
- * checked at compile time; it is an upgrade, not a precondition.
- *
- * It is also the **default** type argument, so omitting the generic entirely
- * gives this behaviour rather than a misleading inference error.
+ * `PermissionsMap<AnyResolvers>` accepts any type and field name, so the map compiles without codegen.
+ * `applyPermissions` still checks every key against the schema at startup. Swap in your generated
+ * `Resolvers` to check the same map at compile time.
  *
  * @example
  * ```ts
@@ -606,44 +505,22 @@ type AnyFieldName<TResolvers> = {
 export type AnyResolvers = Record<string, Record<string, unknown>>;
 
 /**
- * The permissions map applied to a schema via `applyPermissions`.
+ * The permissions map applied to a schema via `applyPermissions`: type names, then field names, then
+ * rules.
  *
- * @typeParam TResolvers - Your generated `Resolvers` type. Defaults to
- * {@link AnyResolvers}, which accepts any type and field name and leaves the
- * checking to `applyPermissions`'s runtime schema walk.
+ * @typeParam TResolvers - Your generated `Resolvers` type; without it, {@link AnyResolvers}.
  *
  * @remarks
- * Every key is validated against your generated `Resolvers`: type names come
- * from `keyof TResolvers` and field names from each type's resolver keys, so a
- * mistyped or unknown type/field is a compile error. Each type key is optional
- * and maps to either a single {@link Rule} (applied to every field of the type)
- * or a per-field map of rules.
+ * A type may also map to one rule for all its fields. Exactly one entry guards a field, the most specific.
+ * From highest to lowest, for a `Note` that implements `Node`:
  *
- * The abstract-type discriminators `__isTypeOf` and `__resolveType` are excluded
- * from the field keys — `graphql-middleware` never wraps them, so a rule attached
- * to one would never run.
- *
- * An interface is a type key too: its field keys are the fields it declares (as
- * `typescript-resolvers` emits them on the interface's resolver type), and a
- * rule under it guards that field on every implementing type. A union's resolver
- * type has no field keys, so only `'*'` can be attached to one.
- *
- * {@link Wildcard} (`'*'`) is accepted in either position. Wildcards never
- * compose: exactly one rule guards a field, and the most specific entry wins.
- * From highest precedence to lowest, for a `Note` implementing `Node`:
- *
- * 1. `{ Note: { body: rule } }` — a named field of a named type
- * 2. `{ Node: { body: rule } }` — a named field of an interface the type implements
- * 3. `{ Note: { '*': rule } }` (or `{ Note: rule }`) — any field of a named type
- * 4. `{ Node: { '*': rule } }` (or `{ Node: rule }`) — any field of any implementor
- *    (a union's `'*'` sits here too, for its members)
- * 5. `{ '*': { body: rule } }` — a named field of any type
- * 6. `{ '*': { '*': rule } }` (or `{ '*': rule }`) — any field of any type
- *
- * Below all of those sits `applyPermissions`'s `fallbackRule` option, and below
- * that, no guard at all. Two interfaces that both cover a field of one
- * implementor, at the same tier, are ambiguous: `applyPermissions` rejects the
- * map until the implementor's own entry chooses.
+ * 1. `{ Note: { body: rule } }`
+ * 2. `{ Node: { body: rule } }`, for a field the interface declares
+ * 3. `{ Note: { '*': rule } }` or `{ Note: rule }`
+ * 4. `{ Node: { '*': rule } }` or `{ Node: rule }`, and a union's `'*'`
+ * 5. `{ '*': { body: rule } }`
+ * 6. `{ '*': { '*': rule } }` or `{ '*': rule }`
+ * 7. the `fallbackRule` option
  *
  * @example
  * ```ts
