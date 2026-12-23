@@ -1,7 +1,4 @@
-/**
- * Type-level helpers derived from a consumer's generated `Resolvers` /
- * `ResolversTypes`. Pure types — no runtime, no internal dependencies.
- */
+/** Type-level helpers derived from a consumer's generated `Resolvers` and `ResolversTypes`. */
 
 import type { GraphQLScalarType, OperationTypeNode } from 'graphql';
 
@@ -13,13 +10,8 @@ type RootOperations = Capitalize<`${OperationTypeNode}`>;
  * @typeParam TResolvers - Your generated `Resolvers` type.
  *
  * @remarks
- * Excludes:
- *
- * - Root operation types (`Query`, `Mutation`, `Subscription`)
- * - Custom scalar types (whose value is a `GraphQLScalarType` in `Resolvers`)
- *
- * The key remapping evaluates eagerly so consumers receive a concrete string
- * union, and `string &` ensures only string literal keys are retained.
+ * It leaves out the root operation types and custom scalars, whose value in `Resolvers` is a
+ * `GraphQLScalarType`. The key remapping makes it a concrete string union.
  */
 export type SubjectName<TResolvers> = string &
   keyof {
