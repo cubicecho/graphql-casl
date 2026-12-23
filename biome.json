@@ -28,14 +28,28 @@
         "noEnum": "error",
         "noNamespace": "error",
         "noParameterProperties": "error",
-        "noNonNullAssertion": "error"
+        "noNonNullAssertion": "error",
+        "noParameterAssign": "error"
       },
       "suspicious": {
         "noExplicitAny": "error"
+      },
+      "performance": {
+        "noBarrelFile": "error",
+        "noReExportAll": "error"
+      },
+      "nursery": {
+        "useNullishCoalescing": "error",
+        "noFloatingPromises": "error",
+        "noMisusedPromises": "error"
       }
     }
   },
   "overrides": [
+    {
+      "includes": ["**/src/index.ts"],
+      "linter": { "rules": { "performance": { "noBarrelFile": "off" } } }
+    },
     {
       "includes": ["**/*.test.ts", "**/test/**", "**/bench/**"],
       "linter": { "rules": { "style": { "noMagicNumbers": "off" } } }
