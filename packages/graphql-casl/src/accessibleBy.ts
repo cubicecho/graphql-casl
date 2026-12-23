@@ -1,18 +1,10 @@
 /**
- * Row-level filtering: turning a caller's ability into a *query filter*.
+ * Row-level filtering: turns a caller's ability into a query filter, so rows the caller may not read
+ * are never fetched.
  *
  * @remarks
- * The rest of this library is a gate — a rule allows or denies a whole field.
- * That is the wrong shape for a list: `notes` should not be denied outright
- * because one row is off-limits, it should return the rows the caller may read.
- * {@link accessibleBy} folds the ability's rules for one action and subject into
- * a boolean filter the resolver hands to its data layer, so the inaccessible
- * rows are never fetched in the first place.
- *
- * The filter is deliberately *not* tied to a database. The default is a
- * mongo-style tree, matching the operators CASL conditions are already written
- * in; a {@link FilterAdapter} swaps the dialect — a `SkeletonAdapter` replaces
- * the boolean combinators, a `LeafAdapter` replaces the comparisons as well.
+ * The default filter is a mongo-style tree, matching the operators CASL conditions are written in. A
+ * {@link FilterAdapter} produces another dialect.
  */
 
 import type { MongoQuery } from '@casl/ability';
@@ -21,14 +13,12 @@ import { type FilterAdapter, ruleTranslator } from './conditions.js';
 import type { GraphQLAbility } from './graphqlAbility.js';
 
 /**
- * The default filter shape: one subject's CASL conditions, combined with
- * mongo's boolean operators.
+ * The default filter shape: one subject's CASL conditions, combined with mongo's boolean operators.
  *
  * @typeParam T - The subject type being filtered.
  *
  * @remarks
- * The leaves are the conditions exactly as written on the rules, so they are
- * typed against the subject's fields. Only the combining operators are added.
+ * The leaves are the conditions as written on the rules, so they are typed against the subject's fields.
  */
 export type AccessibleFilter<T> =
   | MongoQuery<T>
@@ -72,28 +62,17 @@ function isRestrictive(conditions: object | undefined): conditions is object {
  * @returns The filter, `null` when no row is permitted, or {@link UNRESTRICTED} when every row is.
  *
  * @remarks
- * CASL evaluates rules highest-priority first and stops at the first match, so a
- * `can` only applies to rows no higher-priority `cannot` already caught. A query
- * has no such ordering, so each `can` becomes an `or` branch *bounded by* the
- * `cannot`s that outrank it. Rules already matched by an earlier branch are
- * absorbed by `or`, so higher-priority `can`s need no subtracting.
- *
- * Two rules end the walk: a `cannot` with no condition to meet denies everything
- * below it, and such a `can` permits everything below it.
- *
- * Implemented here rather than taken from `@casl/ability/extra` because that
- * helper is `rulesToQuery` on CASL 6 and `rulesToCondition` on 7, and the peer
- * range covers both.
+ * CASL stops at the first matching rule and a query has no such order, so each `can` becomes an `or`
+ * branch bounded by the `cannot`s that outrank it. A rule with no condition to meet decides every row
+ * the rules above it left, so it ends the walk.
  */
 function fold<TFilter>(
   rules: readonly FoldableRule[],
   adapter: FilterAdapter<TFilter>,
 ): TFilter | null | typeof UNRESTRICTED {
-  // Either adapter kind, normalized to one `(conditions, inverted)` call.
+  // CASL 6 and 7 name their own version of this fold differently, and the peer range covers both.
   const translate = ruleTranslator(adapter);
-  // A one-element group is the group itself. Worth doing here rather than in
-  // each adapter: the common case is a single rule with a single condition, and
-  // wrapping it in a pointless `or` forces every dialect to support one.
+  // A one-element group is the element itself, so no dialect has to support a pointless `or`.
   const and = (filters: TFilter[]) => (filters.length === 1 ? filters[0] : adapter.and(filters));
   const or = (filters: TFilter[]) => (filters.length === 1 ? filters[0] : adapter.or(filters));
   const bounds: TFilter[] = [];
@@ -148,8 +127,8 @@ export function rowFilter<TSubjectMap extends Record<string, object>, TFilter>(
 }
 
 /**
- * The filter matching every row of `subject` the ability permits `action` on, or
- * `null` when it permits none.
+ * The filter matching every row of `subject` the ability permits `action` on, or `null` when it
+ * permits none.
  *
  * @typeParam TSubjectMap - The subject map, e.g. `SubjectMap<Resolvers, ResolversTypes>`.
  * @param ability - The caller's ability.
@@ -158,42 +137,14 @@ export function rowFilter<TSubjectMap extends Record<string, object>, TFilter>(
  * @returns The filter, or `null` if no row is accessible.
  *
  * @remarks
- * `null` is a decision, not an absence: it means *deny all*, and the resolver
- * should return an empty list without querying. Any other value — including
- * `{}`, which means "no restriction" — is a filter to pass to the data layer.
- *
- * Field-level rules are ignored; this answers which *rows* are reachable.
+ * `null` means *deny all*: return an empty list without querying. `{}` means "no restriction" and is a
+ * filter like any other. Field-level rules are ignored, since this answers which *rows* are reachable.
  *
  * @example
  * ```ts
  * const filter = accessibleBy(ability, Actions.read, 'Note');
  * if (filter === null) return [];
  * return db.notes.find(filter);
- * ```
- *
- * @example A Prisma-shaped dialect:
- * ```ts
- * const prismaFilter: FilterAdapter<object> = {
- *   rule: (conditions, inverted) => (inverted ? { NOT: conditions } : conditions),
- *   and: (filters) => ({ AND: filters }),
- *   or: (filters) => ({ OR: filters }),
- *   everything: () => ({}),
- * };
- *
- * const where = accessibleBy(ability, Actions.read, 'Note', prismaFilter);
- * return where === null ? [] : prisma.note.findMany({ where });
- * ```
- *
- * @example A leaf adapter, which translates the comparisons too:
- * ```ts
- * const prismaLeaves: FilterAdapter<object> = {
- *   leaf: ({ path, operator, value }) =>
- *     nest(path, { $eq: { equals: value }, $in: { in: value } }[operator] ?? value),
- *   not: (filter) => ({ NOT: filter }),
- *   and: (filters) => ({ AND: filters }),
- *   or: (filters) => ({ OR: filters }),
- *   everything: () => ({}),
- * };
  * ```
  */
 export function accessibleBy<TSubjectMap extends Record<string, object>, K extends keyof TSubjectMap & string>(
@@ -210,10 +161,20 @@ export function accessibleBy<TSubjectMap extends Record<string, object>, K exten
  * @param ability - The caller's ability.
  * @param action - The action to filter for, e.g. `Actions.read`.
  * @param subject - The subject name to filter, e.g. `'Note'`.
- * @param adapter - The filter dialect. A `SkeletonAdapter` (one with `rule`)
- * controls only the combinators and passes conditions through as written; a
- * `LeafAdapter` (one with `leaf`) also receives each comparison individually.
+ * @param adapter - The filter dialect: a `SkeletonAdapter` or a `LeafAdapter`.
  * @returns The filter, or `null` if no row is accessible.
+ *
+ * @example
+ * ```ts
+ * const prismaFilter: FilterAdapter<object> = {
+ *   rule: (conditions, inverted) => (inverted ? { NOT: conditions } : conditions),
+ *   and: (filters) => ({ AND: filters }),
+ *   or: (filters) => ({ OR: filters }),
+ *   everything: () => ({}),
+ * };
+ * const where = accessibleBy(ability, Actions.read, 'Note', prismaFilter);
+ * return where === null ? [] : prisma.note.findMany({ where });
+ * ```
  */
 export function accessibleBy<TSubjectMap extends Record<string, object>, K extends keyof TSubjectMap & string, TFilter>(
   ability: GraphQLAbility<TSubjectMap>,
