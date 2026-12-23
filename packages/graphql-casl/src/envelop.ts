@@ -144,14 +144,9 @@ export function useGraphQLCasl<
               // is what lets a `rule()` guard resolve a field without a
               // promise. The declared `Promise` return is satisfied in the
               // sense `Rule` documents.
-              (p, a, c, i) =>
-                resolver(
-                  p,
-                  a as Record<string, unknown>,
-                  c as TContext,
-                  // biome-ignore lint/style/noNonNullAssertion: middleware always forwards info
-                  i!,
-                ) as Promise<unknown>,
+              // An argument the rule leaves out is the current call's.
+              (p = root, a = args, c = context, i = resolveInfo) =>
+                resolver(p, a as Record<string, unknown>, c as TContext, i) as Promise<unknown>,
               root,
               args,
               context,

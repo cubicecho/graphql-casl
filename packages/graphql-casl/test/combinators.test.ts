@@ -743,3 +743,17 @@ describe('rule — synchronous checks', () => {
     expect(r(syncResolve('second'), { id: 1 }, {}, ctx, info)).toBe('second');
   });
 });
+
+describe('wrap — a rule that calls resolve() bare', () => {
+  const bare: Rule = async (resolve) => resolve();
+
+  it('gives the inner rule the parent and arguments of the call', async () => {
+    const isOwner = rule((parent, args) => (parent as { owner: string }).owner === (args as { as: string }).as);
+    const resolve = vi.fn().mockResolvedValue('ok');
+    const guard = wrap(bare, isOwner);
+
+    await expect(guard(resolve, { owner: 'bob' }, { as: 'alice' }, {}, info)).rejects.toThrow('Forbidden');
+    await expect(guard(resolve, { owner: 'bob' }, { as: 'bob' }, {}, info)).resolves.toBe('ok');
+    expect(resolve).toHaveBeenCalledExactlyOnceWith({ owner: 'bob' }, { as: 'bob' }, {}, info);
+  });
+});

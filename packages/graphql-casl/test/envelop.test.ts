@@ -297,3 +297,14 @@ describe('useGraphQLCasl', () => {
     ).toThrow(PermissionsError);
   });
 });
+
+describe('useGraphQLCasl — a rule that calls resolve() bare', () => {
+  it('resolves the field with the arguments of the call', async () => {
+    const execute = run({ Query: { note: async (resolve) => resolve() } });
+
+    const result = await execute('{ note(id: "n1") { id } }');
+
+    expect(result.errors).toBeUndefined();
+    expect(result.data?.note).toEqual({ id: 'n1' });
+  });
+});

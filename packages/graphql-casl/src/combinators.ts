@@ -440,13 +440,10 @@ export function wrap(...rules: Rule[]): Rule {
   const composed = rules.reduceRight<Rule>(
     (next, current) => (resolve, parent, args, context, info) =>
       current(
-        // What `current` believes is the resolver. `context` and `info` are
-        // ambient — a middleware that calls `resolve(parent, args)` and drops
-        // them would otherwise starve every rule beneath it — so they fall back
-        // to this rule's own. `parent` and `args` pass through verbatim, since
-        // rewriting those is the whole point of a wrapping rule.
-        (nextParent, nextArgs, nextContext, nextInfo) =>
-          next(resolve, nextParent, nextArgs, nextContext ?? context, nextInfo ?? info),
+        // What `current` believes is the resolver. An argument it leaves out is the
+        // current call's, as it is under `graphql-middleware`.
+        (nextParent = parent, nextArgs = args, nextContext = context, nextInfo = info) =>
+          next(resolve, nextParent, nextArgs, nextContext, nextInfo),
         parent,
         args,
         context,
