@@ -1,46 +1,29 @@
 /**
- * Granted scopes: a parent field's authorization, reused by the fields of what
- * it returned.
+ * Granted scopes: a parent field's authorization, reused by the fields of what it returned.
  *
  * @remarks
- * {@link grants} wraps the rule on a field that returns objects — a list, a
- * lookup — and, once that rule has passed and the resolver has answered, tags
- * each returned object with a named scope for the rest of the request.
- * {@link granted} is the rule a child field puts on the other end: it passes
- * when its `parent` carries that scope, and answers synchronously, so a type
- * whose rows were already authorized by the field that loaded them resolves
- * without re-asking CASL once per field per row.
- *
- * This is Pothos' `grantScopes` / `$granted`. As there, a grant is separate
- * from every other permission and does **not** inherit transitively: a scope
- * granted to a `Post` says nothing about the `User` its `author` field returns,
- * unless that field grants too.
+ * {@link grants} tags each object a field returned with a named scope for the rest of the request, and
+ * {@link granted} is the rule that passes when its `parent` carries it. A grant is **not** transitive:
+ * it says nothing about the objects that object's own fields return.
  */
 
 import { isWeakKey, markScope, scopeInfoOf } from './internal.js';
 import { type CheckableRule, isThenable, type Rule, rule } from './rules.js';
 
 /**
- * Every grant made in every live request: the scopes each object was granted,
- * keyed on the context the request ran under.
+ * Every live request's grants: the scopes each object was granted, keyed on the request's context.
  *
  * @remarks
- * Both maps are weak. A context is created per request and dropped with it, so
- * a request's grants are unreachable once the request is, and an object tagged
- * in one request is untagged in every other — a second context finds nothing.
- * Nothing is ever shared between requests, or between two copies of the same
- * row loaded by two requests.
+ * Both maps are weak, so a request's grants go with its context and no other request sees them.
  */
 const grantsByContext = new WeakMap<object, WeakMap<object, Set<string>>>();
 
 /**
- * Tags a resolved value with `scopes` for the request `context` identifies:
- * the object itself, or every object in a list (nested lists included, since
- * `[[Post]]` is a legal field type). `null`, scalars and anything else that
- * cannot be a `parent` carry nothing.
+ * Tags a resolved value with `scopes`: the object itself, or every object in a list, nested lists
+ * included.
  *
  * @param context - The request context.
- * @param value - What the field resolved to.
+ * @param value - What the field resolved to; `null` and scalars carry nothing.
  * @param scopes - The scopes to grant.
  */
 function tag(context: object, value: unknown, scopes: readonly string[]): void {
@@ -84,10 +67,11 @@ function hasGrant(context: unknown, parent: unknown, scope: string): boolean {
 }
 
 /**
- * The scopes a {@link grants} call names, validated.
+ * The scopes a {@link grants} call names.
  *
  * @param scope - One name or a list of them.
- * @returns The names. Throws when there is none or one is empty.
+ * @returns The names.
+ * @throws If there is none, or one is empty.
  */
 function scopesOf(scope: string | readonly string[]): readonly string[] {
   const scopes = typeof scope === 'string' ? [scope] : [...scope];
@@ -98,43 +82,23 @@ function scopesOf(scope: string | readonly string[]): readonly string[] {
 }
 
 /**
- * Wraps a rule so that, when it passes and the resolver returns, what it
- * returned is **granted** `scope` for the rest of the request — the object
- * itself, or each object of a list.
+ * Wraps a rule so that what its field returns is **granted** `scope` for the rest of the request.
  *
  * @param inner - The rule that authorizes the field. Its verdict is unchanged.
  * @param scope - The scope name, or a list of names, to grant.
- * @returns A rule with `inner`'s verdict that also tags what the field returned.
+ * @returns A rule with `inner`'s verdict that also tags what the field returned; not checkable.
+ * @throws If `inner` is not a rule, or `scope` names no scope.
  *
  * @remarks
- * A child field guarded by {@link granted}`(scope)` then passes on those
- * objects without a check of its own.
+ * A field guarded by {@link granted} then passes on those objects without a check of its own. A denial
+ * or a resolver error grants nothing, and neither does a request whose context is not an object. Any rule
+ * can be wrapped, but the result decides by running the resolver, so the combinators reject it.
  *
+ * @example
  * ```ts
  * Query: { posts: grants(canUser(Actions.read, Subject.Post), 'post') },
  * Post: race(granted('post'), canUser.fields(Actions.read, Subject.Post)),
  * ```
- *
- * The grant is made *after* the wrapped rule has let the resolver run and the
- * resolver has answered, so a denial grants nothing, a resolver error grants
- * nothing, and a post-execution rule (`canUser.onResult`) that rejects a row
- * grants nothing either — only what the field actually hands to its children
- * is tagged. `null` and scalars are ignored: they cannot be a `parent`.
- *
- * Grants hang off the request's context object in a `WeakMap`, so they are
- * unreachable once the request is and a second request sees none of them. A
- * context that is not an object cannot be a `WeakMap` key, so such a request
- * grants nothing and every `granted` rule in it denies — the safe direction.
- *
- * A grant does **not** inherit transitively. `Post.author` returns a `User`; the
- * `User` is not granted `'post'`, and `User`'s fields still need their own rule
- * — or `Post.author` grants in turn.
- *
- * Any rule can be wrapped: one built by `rule()` or `createCan`, a combinator,
- * `canUser.onResult(...)`, `scopeArgs(...)`, a `wrap(...)`. The result is a
- * plain {@link Rule}, never a {@link CheckableRule}: it decides by running the
- * resolver, so it cannot be an operand of `and` / `or` / `not` / `chain` /
- * `race`. Compose it with `wrap` instead, or combine the rule *inside* it.
  */
 export function grants(inner: Rule, scope: string | readonly string[]): Rule {
   if (typeof inner !== 'function') {
@@ -144,7 +108,7 @@ export function grants(inner: Rule, scope: string | readonly string[]): Rule {
 
   const granting: Rule = (resolve, parent, args, context, info) => {
     const out = inner(resolve, parent, args, context, info);
-    // Nothing to hang the grants off — see the module comment.
+    // A context that is not an object cannot key the grants, so nothing is granted.
     if (!isWeakKey(context)) {
       return out;
     }
@@ -154,15 +118,13 @@ export function grants(inner: Rule, scope: string | readonly string[]): Rule {
         return value;
       });
     }
-    // Synchronous end to end when the inner rule and the resolver both are:
-    // the tagging costs no promise, so the field stays on the sync path.
+    // Synchronous when the inner rule and the resolver both are.
     tag(context, out, scopes);
     return out;
   };
 
-  // An argument-scoping rule advertises the argument it injects into so
-  // `applyPermissions` can check the field declares it. Wrapping one must not
-  // hide that — the same care `wrap()` takes.
+  // A scoping rule advertises the argument it rewrites, so `applyPermissions` can check the field
+  // declares it.
   const scopeInfo = scopeInfoOf(inner);
   if (scopeInfo) {
     markScope(granting, scopeInfo);
@@ -171,28 +133,21 @@ export function grants(inner: Rule, scope: string | readonly string[]): Rule {
 }
 
 /**
- * A {@link CheckableRule} that passes when the field's `parent` was
- * {@link grants | granted} `scope` earlier in this request, and denies with
- * `Forbidden` otherwise.
+ * A rule that passes when the field's `parent` was {@link grants | granted} `scope` earlier in this
+ * request, and denies with `Forbidden` otherwise.
  *
  * @param scope - The scope name to look for.
  * @returns A checkable, synchronous rule.
+ * @throws If `scope` is not a non-empty string.
  *
  * @remarks
- * The check is synchronous — a `WeakMap` lookup — so a field it guards resolves
- * without a promise, and it needs no `cache`: it is already cheaper than a
- * cache hit. Put it first in a `race` so the fallback check only runs for rows
- * that arrived some other way:
+ * Put it first in a `race`, so the check behind it runs only for objects that arrived another way. On its
+ * own it denies every object that no granting field returned. It needs no `cache`.
  *
+ * @example
  * ```ts
  * Post: race(granted('post'), canUser.fields(Actions.read, Subject.Post)),
  * ```
- *
- * On its own it is deny-by-default: a `Post` that no granting field returned —
- * one reached through a field that does not grant, or a root field's `parent`,
- * which is no object at all — is denied. That is what makes it a *scope*
- * rather than a bypass. Use `race` / `or` when the type is also reachable by
- * paths that should authorize it themselves.
  */
 export function granted(scope: string): CheckableRule {
   if (typeof scope !== 'string' || scope === '') {
