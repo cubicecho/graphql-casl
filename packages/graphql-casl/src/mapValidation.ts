@@ -1,11 +1,9 @@
 /**
- * The check of a permissions map against the runtime schema.
+ * The check of a permissions map against the runtime schema, which reports every mismatch at once.
  *
  * @remarks
- * `PermissionsMap` validates type and field names at compile time, but only for
- * consumers who generate a `Resolvers` type. This module re-checks the map
- * against the `GraphQLSchema` it is about to guard and reports every mismatch
- * at once.
+ * `PermissionsMap` checks type and field names at compile time, but only for consumers who generate a
+ * `Resolvers` type.
  */
 
 import {
@@ -40,7 +38,7 @@ export type AnyField = GraphQLField<any, any>;
 const MAX_LISTED_NAMES = 4;
 
 /**
- * `\`A\``, `\`A\` and \`B\``, `\`A\`, \`B\` and \`C\`` — for a problem message.
+ * Joins names into a phrase for a problem message, such as `A, B and C`.
  *
  * @param names - The names to list.
  * @returns The names in backticks, joined as a phrase.
@@ -54,8 +52,7 @@ function listed(names: readonly string[]): string {
 }
 
 /**
- * The abstract entries giving `typeName` a rule for `key`, by name — one per
- * distinct rule, so the same rule reached through two interfaces counts once.
+ * The abstract entries that give a type a rule for `key`, one per distinct rule.
  *
  * @param permissions - The permissions map.
  * @param abstracts - The abstract entries covering the type.
@@ -74,8 +71,7 @@ function sourcesOf(permissions: RawPermissions, abstracts: readonly string[], ke
 }
 
 /**
- * Where two abstract entries would both guard a field of one implementor and
- * the implementor does not choose between them.
+ * Finds fields that two abstract entries both guard, where the implementor does not choose between them.
  *
  * @param schema - The schema.
  * @param permissions - The permissions map.
@@ -83,11 +79,8 @@ function sourcesOf(permissions: RawPermissions, abstracts: readonly string[], ke
  * @returns One message per ambiguous field.
  *
  * @remarks
- * Inherited rules never compose, and picking one silently — by map order, say
- * — would make the outcome depend on which interface was listed first. So a
- * field two interfaces both cover is a problem until the object type's own
- * entry settles it: `T.f` settles `f` outright, and `T['*']` settles the
- * type-wide tier (an `I.f` still beats it, as the precedence table says).
+ * Inherited rules never compose, and picking one would make the outcome depend on map order. `T.f` settles
+ * the field `f`, and `T['*']` settles only the type-wide rules, since an interface's `f` still beats it.
  */
 function ambiguityProblems(schema: GraphQLSchema, permissions: RawPermissions, supertypes: Supertypes): string[] {
   const problems: string[] = [];
@@ -143,8 +136,7 @@ function scopeTargetsOf(rule: object): readonly string[] {
 }
 
 /**
- * Checks that every field a scoping rule guards actually has the argument the
- * rule injects into.
+ * Checks that every field a scoping rule guards has the argument the rule injects into.
  *
  * @param rule - The rule to check.
  * @param label - The map key, for the message.
@@ -152,10 +144,8 @@ function scopeTargetsOf(rule: object): readonly string[] {
  * @returns The problem, or `undefined` when every field has the argument.
  *
  * @remarks
- * This matters more than a normal typo check: a rule runs *downstream* of
- * GraphQL's input coercion, so an injected argument is never validated. Writing
- * a filter into an argument the field does not declare fails silently — the
- * resolver ignores it and the field returns unscoped rows.
+ * A rule runs after GraphQL's input coercion, so a filter in an argument the field does not declare is
+ * ignored and the field returns unscoped rows.
  */
 function scopeProblem(rule: Rule, label: string, targets: AnyField[]): string | undefined {
   for (const into of scopeTargetsOf(rule)) {
@@ -188,8 +178,7 @@ type Entry = Record<string, Rule | undefined>;
 type GuardableType = GraphQLObjectType | GraphQLAbstractType;
 
 /**
- * Every object-type field in the schema, by field name — what a `*`-keyed rule
- * would actually guard.
+ * Every object-type field in the schema, by field name: what a `*`-keyed rule guards.
  *
  * @param schema - The schema.
  * @returns Field name to every guardable field with that name.
@@ -395,16 +384,8 @@ function typeEntryProblems(schema: GraphQLSchema, type: GuardableType, entry: En
  * @returns One message per problem; empty when the map is sound.
  *
  * @remarks
- * `graphql-middleware` does check that types and fields exist, but it fails on
- * the first one and crashes outright on a union (`type.getFields is not a
- * function`). More importantly it accepts entries that are silently inert: a rule
- * on an interface type type-checks, applies cleanly, and then never runs, because
- * execution resolves fields against the concrete object type. In an authorization
- * library a rule that quietly never runs is the worst possible failure, so
- * nothing here is allowed to be inert: an interface or union entry is resolved
- * onto the object types it stands for (see {@link supertypesOf}), and anything
- * that cannot be — an introspection type, a union's named field, a field the
- * interface does not declare — is rejected outright.
+ * An entry that could never run is a problem too. An interface or union entry is checked on the object
+ * types it stands for, because execution resolves every field against its concrete type.
  */
 function collectProblems(schema: GraphQLSchema, permissions: RawPermissions, supertypes: Supertypes): string[] {
   const problems: string[] = [];
@@ -415,8 +396,7 @@ function collectProblems(schema: GraphQLSchema, permissions: RawPermissions, sup
     if (rawEntry == null) {
       continue;
     }
-    // `{ Note: rule }` is shorthand for `{ Note: { '*': rule } }`, and is
-    // checked as such — a bare scoping rule still has arguments to verify.
+    // `{ Note: rule }` is shorthand for `{ Note: { '*': rule } }`, and is checked as such.
     const entry = isRule(rawEntry) ? { [WILDCARD]: rawEntry } : rawEntry;
 
     if (typeName === WILDCARD) {
@@ -437,24 +417,16 @@ function collectProblems(schema: GraphQLSchema, permissions: RawPermissions, sup
 }
 
 /**
- * Checks a {@link PermissionsMap} against a schema and throws
- * {@link PermissionsError} if anything in it is stale — without building any
- * middleware.
+ * Checks a {@link PermissionsMap} against a schema without building any middleware.
  *
+ * @typeParam TResolvers - Your generated `Resolvers` type.
  * @param schema - The schema to check against.
  * @param permissions - The map to check.
- * @throws {@link PermissionsError} Aggregating *every* problem, not just the first.
+ * @throws {@link PermissionsError} If anything in the map is stale; it lists *every* problem.
  *
  * @remarks
- * This is the cheap half of {@link applyPermissions}. That function validates
- * *and* wraps a resolver for every guarded field, which is O(fields) and, with a
- * `fallbackRule` set, means every field in the schema. The wrapping dominates by
- * orders of magnitude: on a 4,400-type / 35,200-field generated CRUD schema,
- * `applyPermissions` takes ~1.6s and this takes ~8ms. Validation is the half a
- * test actually wants.
- *
- * The check is the same one `applyPermissions` runs, so a map that passes here
- * passes there.
+ * It runs the check {@link applyPermissions} runs, so a map that passes here passes there. It wraps no
+ * resolver, which makes it much cheaper on a big schema.
  *
  * @example
  * ```ts
@@ -476,6 +448,7 @@ export function validatePermissions<TResolvers = AnyResolvers>(
  * @param schema - The schema.
  * @param permissions - The permissions map.
  * @returns Each object type's covering abstract entries.
+ * @throws {@link PermissionsError} If the map does not line up with the schema.
  */
 export function validated(schema: GraphQLSchema, permissions: RawPermissions): Supertypes {
   const supertypes = supertypesOf(schema, permissions);
