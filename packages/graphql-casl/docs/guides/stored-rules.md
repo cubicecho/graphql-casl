@@ -43,7 +43,9 @@ included — as a denial), that `action` is one of `Actions`, that `subject` is
 interface or union, which `__typename` detection can never match), that each of
 `fields` is a field of the subject, and that `conditions` uses only operators
 CASL's matcher supports and names only fields of the subject, following dotted
-paths through object-typed fields. Condition *values* are not checked.
+paths through object-typed fields. A path that reaches a scalar (a `JSON` column,
+say), an enum or a union is accepted from there on, and so is a `fields` entry
+with a `*` pattern. Condition *values* are not checked.
 
 That last check assumes conditions name GraphQL fields. If your subjects are
 database models — codegen `mappers` pointing `ResolversTypes` at your ORM types
@@ -56,4 +58,6 @@ The operator check is against CASL's matcher, which is all a rule needs to be
 *checked*. A leaf filter adapter translates fewer: `accessibleBy` and `scopeArgs`
 throw on `$not`, `$mod` and `$options` per request rather than drop a condition.
 If your rules are folded into a query filter that way, pass
-`{ operators: 'leaf' }` so those three are reported here instead.
+`{ operators: 'leaf' }` so those three are reported here instead. The conditions
+under an `$elemMatch` are not held to that shorter list: the adapter's `leaf`
+receives them as written, so whether they translate is up to the adapter.

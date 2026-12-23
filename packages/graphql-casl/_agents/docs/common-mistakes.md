@@ -39,9 +39,9 @@ A condition built from `args.ownerId` passes when the client sends its own id, a
 
 Entries never compose. In `{ Note: { '*': isOwner, title: accept } }`, `title` is public. Repeat the type's rule: `title: and(isOwner, other)`.
 
-### Adding a `resolve` to a subscription field
+### Expecting a subscription to be refused at `subscribe`
 
-Without a custom `resolve`, a subscription's rule runs once, at `subscribe`. With one, it moves to `resolve`: a refused caller still opens the stream, the setup still runs, and each event is refused instead. Both `applyPermissions` modes do this. Check inside `subscribe` as well:
+Under `applyPermissions`, a subscription's rule runs once, at `subscribe`, only while the field has no custom `resolve`. With one, it moves to `resolve`: a refused caller still opens the stream, the setup still runs, and each event is refused instead. Under `useGraphQLCasl` the rule always runs on `resolve`. Check inside `subscribe` as well:
 
 ```ts
 import { GraphQLError } from 'graphql';
@@ -93,6 +93,10 @@ A denied non-null list becomes `[]` with nothing in `errors`. Outside `/envelop`
 ### Using `onResult` on a mutation
 
 Every call to the field fails, before the resolver runs, with an error saying `onResult` cannot guard a mutation field. Check the arguments with `canUser(action, subject, getSubjectData)`.
+
+### Using `onResult` on a subscription without a `resolve`
+
+The rule runs at `subscribe`, which returns a stream and no record, so every call fails with an error saying `onResult` cannot check a stream. Give the field a `resolve`, or put the rule on the fields of the event's type.
 
 ### Returning nothing from a check
 

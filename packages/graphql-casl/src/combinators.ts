@@ -1,12 +1,9 @@
 /**
- * Logic combinators over {@link CheckableRule}s: `and`, `or`, `not`, `chain`
- * and `race`.
+ * Logic combinators over {@link CheckableRule}s: `and`, `or`, `not`, `chain` and `race`.
  *
  * @remarks
- * Each returns a `CheckableRule`, so combinators nest freely.
- *
- * {@link wrap} sits apart from those: it composes *any* rules, including ones
- * that decide by running the resolver, and returns a plain {@link Rule}.
+ * Each returns a `CheckableRule`, so they nest. {@link wrap} composes *any* rules, including ones that
+ * decide by running the resolver, and returns a plain {@link Rule}.
  */
 
 import type { GraphQLResolveInfo } from 'graphql';
@@ -24,24 +21,19 @@ import {
 } from './rules.js';
 
 /**
- * Extracts the operands' checks, rejecting anything that cannot be combined.
+ * Extracts the operands' checks.
  *
  * @param combinator - The combinator's name, for the message.
  * @param rules - Its operands.
  * @returns One check per operand.
- *
- * @remarks
- * A plain {@link Rule} decides by running, and running it may run the resolver —
- * so it cannot be evaluated speculatively as one branch of an `or`. Rather than
- * degrade silently, name the offending operand and fail while the permissions
- * map is being built.
+ * @throws If there are no operands, or one of them decides by running the resolver.
  */
 function checksOf(combinator: string, rules: readonly Rule[]): Check[] {
   if (rules.length === 0) {
     throw new Error(`graphql-casl: \`${combinator}()\` needs at least one rule.`);
   }
   return rules.map((operand, index) => {
-    if (isCheckableRule(operand) === false) {
+    if (!isCheckableRule(operand)) {
       throw new Error(
         `graphql-casl: \`${combinator}()\` operand ${index} is not a checkable rule, so its ` +
           'verdict cannot be evaluated without also running the resolver. Build it with `rule()` ' +
@@ -68,22 +60,16 @@ function label(combinator: string, rules: readonly Rule[]): string {
 }
 
 /**
- * One operand's outcome under a *tolerant* combinator.
+ * One operand's outcome under `or` or `race`: it passed, it denied, or it broke.
  *
  * @remarks
- * `or` and `race` need to tell three things apart, where the strict combinators
- * only need two: the operand passed, it denied, or it *broke*. A broken operand
- * must not be collapsed into a denial — that is the distinction the whole error
- * layer rests on — so its error is carried separately and rethrown only if it
- * ends up deciding the outcome.
+ * A broken operand is not a denial, so its error is kept apart and rethrown only if it decides the
+ * outcome.
  */
 type Outcome = { readonly denial: Error | undefined } | { readonly thrown: unknown };
 
 /**
- * Runs one operand, catching a throw instead of letting it reject the group.
- * Synchronous when the operand is, like everything else in this module: a
- * combinator of synchronous checks is itself a synchronous check, so the field
- * it guards resolves without a promise.
+ * Runs one operand, catching a throw so it cannot reject the group.
  *
  * @param check - The operand's check.
  * @param parent - The field's parent value.
@@ -156,16 +142,11 @@ function passed(outcome: Outcome): boolean {
 }
 
 /**
- * Decides a tolerant combinator once no operand has passed.
+ * Decides `or` or `race` once no operand has passed.
  *
  * @param outcomes - Every operand's outcome.
- * @returns The error to deny with.
- *
- * @remarks
- * A throw wins over a denial: a rule that broke is an outage to report, not an
- * access decision, and *returning* it here would let `rule()` mark it as a
- * denial. Throwing keeps it propagating unchanged, exactly as it would from a
- * lone rule. With nothing thrown, the last operand's denial is used, as before.
+ * @returns The last operand's denial.
+ * @throws If an operand broke: its own error, so it is not mistaken for a denial.
  */
 function failureOf(outcomes: readonly Outcome[]): Error {
   const broken = outcomes.find((outcome) => 'thrown' in outcome);
@@ -181,13 +162,11 @@ function failureOf(outcomes: readonly Outcome[]): Error {
  *
  * @param rules - The operands; each must be checkable.
  * @returns A checkable rule.
+ * @throws If there are no operands, or one is not checkable.
  *
  * @remarks
- * Operands are evaluated **in parallel**; on failure the **first** failing
- * operand's error is thrown.
- *
- * Use {@link chain} when the operands must run in order, or when a later one is
- * expensive and should be skipped once an earlier one has already failed.
+ * Operands are evaluated **in parallel**, and the **first** failing operand's error is thrown. Use
+ * {@link chain} when an expensive operand should be skipped once an earlier one has failed.
  *
  * @example
  * ```ts
@@ -219,23 +198,12 @@ export function and(...rules: Rule[]): CheckableRule {
  *
  * @param rules - The operands; each must be checkable.
  * @returns A checkable rule.
+ * @throws If there are no operands, or one is not checkable.
  *
  * @remarks
- * Operands are evaluated **in parallel**; when all of them fail the **last**
- * operand's error is thrown, on the reasoning that the last branch is the most
- * specific fallback and so the most useful thing to tell the caller.
- *
- * An operand that **throws** counts as a failed operand rather than failing the
- * whole rule, so a passing branch still carries the field. This matters for the
- * common shape `or(isRoot, hasRole('ADMIN'))`, where `hasRole` reads `ctx.user`
- * and throws for a caller that has none: the broken branch loses, `isRoot` wins.
- * If *no* operand passes and one of them threw, that error is rethrown unchanged
- * in preference to any denial — a rule that broke is an outage to report, not an
- * access decision. {@link and}, {@link chain} and {@link not} stay strict, where
- * a throw fails the rule immediately.
- *
- * Use {@link race} to stop at the first operand that passes instead of always
- * evaluating all of them.
+ * Operands are evaluated **in parallel**, and when all of them fail the **last** operand's error is
+ * thrown. One that **throws** counts as failed, so another can still carry the field; if none passes,
+ * that error is rethrown unchanged. Use {@link race} to stop at the first operand that passes.
  *
  * @example
  * ```ts
@@ -256,18 +224,12 @@ export function or(...rules: Rule[]): CheckableRule {
 }
 
 /**
- * Sequential {@link and}: evaluates operands in order and stops at the first
- * failure, throwing its error.
+ * Sequential {@link and}: evaluates operands in order and stops at the first failure, throwing its
+ * error.
  *
  * @param rules - The operands, in evaluation order.
  * @returns A checkable rule.
- *
- * @remarks
- * Later operands are not evaluated at all.
- *
- * Prefer this over `and` when an operand is expensive — a database lookup, a
- * call to an external policy decision point — and should be reached only after
- * the cheap checks have passed.
+ * @throws If there are no operands, or one is not checkable.
  *
  * @example
  * ```ts
@@ -278,8 +240,7 @@ export function chain(...rules: Rule[]): CheckableRule {
   const checks = checksOf('chain', rules);
   return rule(
     (parent, args, context, info) => {
-      // Synchronous operands are consumed in a plain loop; the first pending
-      // one hands the rest of the walk to a promise.
+      // A plain loop until an operand is pending; that one hands the rest of the walk to a promise.
       function from(index: number): RuleResult | Promise<RuleResult> {
         for (let i = index; i < checks.length; i++) {
           const answer = checks[i](parent, args, context, info);
@@ -300,20 +261,15 @@ export function chain(...rules: Rule[]): CheckableRule {
 }
 
 /**
- * Sequential {@link or}: evaluates operands in order and stops at the first one
- * that passes.
+ * Sequential {@link or}: evaluates operands in order and stops at the first one that passes.
  *
  * @param rules - The operands, in evaluation order.
  * @returns A checkable rule.
+ * @throws If there are no operands, or one is not checkable.
  *
  * @remarks
- * When all of them fail, the last operand's error is thrown.
- *
- * Put the cheap or common case first — a passing first operand means the rest
- * never run.
- *
- * Like {@link or}, an operand that **throws** counts as a failed operand and the
- * next one still runs; the error is rethrown only if no operand passes.
+ * When all of them fail, the last operand's error is thrown. One that **throws** counts as failed and
+ * the next still runs; its error is rethrown only if no operand passes.
  *
  * @example
  * ```ts
@@ -325,7 +281,7 @@ export function race(...rules: Rule[]): CheckableRule {
   return rule(
     (parent, args, context, info) => {
       const outcomes: Outcome[] = [];
-      // As in `chain`: a plain loop until an operand is pending.
+      // A plain loop until an operand is pending; that one hands the rest of the walk to a promise.
       function from(index: number): RuleResult | Promise<RuleResult> {
         for (let i = index; i < checks.length; i++) {
           const outcome = outcomeOf(checks[i], parent, args, context, info);
@@ -355,13 +311,12 @@ export function race(...rules: Rule[]): CheckableRule {
  * Inverts a rule: passes when the operand denies, denies when it passes.
  *
  * @param operand - The rule to invert.
- * @param error - The denial message or error to use when `operand` passes.
+ * @param [error] - The denial message or error to use when `operand` passes.
  * @returns A checkable rule.
+ * @throws If the operand is not checkable.
  *
  * @remarks
- * The operand's error is discarded — it explains why the operand failed, which
- * is the *reason this rule passed*. Supply `error` to say why the inverted rule
- * denied; without one it denies with `Forbidden`.
+ * The operand's own error is discarded. Without `error`, the rule denies with `Forbidden`.
  *
  * @example
  * ```ts
@@ -380,51 +335,23 @@ export function not(operand: Rule, error?: string | Error): CheckableRule {
 }
 
 /**
- * Composes rules as nested middleware: each one receives the next as its
- * `resolve`, and the last receives the field's real resolver.
+ * Composes rules as nested middleware: each one receives the next as its `resolve`, and the last
+ * receives the field's real resolver.
  *
- * @param rules - The rules to nest, outermost first. At least one.
- * @returns A rule; not checkable.
+ * @param rules - The rules to nest, outermost first.
+ * @returns A rule; never checkable, so not an operand of the combinators.
+ * @throws If there are no rules, or one is not a function.
  *
  * @remarks
- * This is the escape hatch from the combinators' one restriction. `and`, `or`,
- * `not`, `chain` and `race` all need to ask an operand for a verdict *without*
- * side effects, so they accept only {@link CheckableRule}s. `wrap` never asks —
- * it just nests — so it accepts anything, including the rules that decide by
- * running the resolver: `createCan(...).onResult`, `scopeArgs(...)`,
- * `validateArgs(...)` and `grants(...)`.
+ * It accepts any rule, including those that decide by running the resolver: `onResult`, `scopeArgs`,
+ * `validateArgs` and `grants`. A rule that never calls its `resolve` stops the nesting there. When every
+ * rule is checkable, {@link chain} does the same and stays combinable.
  *
+ * @example
  * ```ts
  * Query: {
  *   notes: wrap(isNotBanned, scopeArgs(canUser, Actions.read, 'Note', { adapter })),
  * }
- * ```
- *
- * `isNotBanned` runs first. If it passes it calls what it thinks is the
- * resolver, which is really the scoping rule, which narrows `where` and calls
- * the resolver for real. Stacking works in both directions, so a field can be
- * scoped *and* have its result re-checked:
- *
- * ```ts
- * Query: {
- *   notes: wrap(scopeArgs(canUser, Actions.read, 'Note', { adapter }),
- *               canUser.onResult(Actions.read, 'Note')),
- * }
- * ```
- *
- * The result is a plain `Rule`, never a `CheckableRule`, even when every operand
- * happens to be checkable — a wrapper's verdict is only knowable by running it.
- * So a `wrap` cannot itself be an operand of `and` / `or` / `not` / `chain` /
- * `race`. When every operand *is* checkable, prefer {@link chain}: it means the
- * same thing, costs no resolver nesting, and stays combinable.
- *
- * Order matters and is left to right, outermost first. A rule that never calls
- * its `resolve` stops the chain there, exactly as it would if it were the only
- * rule on the field.
- *
- * @example
- * ```ts
- * Mutation: { publish: wrap(chain(isAuthenticated, isNotBanned), auditTrail) }
  * ```
  */
 export function wrap(...rules: Rule[]): Rule {
@@ -440,13 +367,10 @@ export function wrap(...rules: Rule[]): Rule {
   const composed = rules.reduceRight<Rule>(
     (next, current) => (resolve, parent, args, context, info) =>
       current(
-        // What `current` believes is the resolver. `context` and `info` are
-        // ambient — a middleware that calls `resolve(parent, args)` and drops
-        // them would otherwise starve every rule beneath it — so they fall back
-        // to this rule's own. `parent` and `args` pass through verbatim, since
-        // rewriting those is the whole point of a wrapping rule.
-        (nextParent, nextArgs, nextContext, nextInfo) =>
-          next(resolve, nextParent, nextArgs, nextContext ?? context, nextInfo ?? info),
+        // What `current` believes is the resolver. An argument it leaves out is the
+        // current call's, as it is under `graphql-middleware`.
+        (nextParent = parent, nextArgs = args, nextContext = context, nextInfo = info) =>
+          next(resolve, nextParent, nextArgs, nextContext, nextInfo),
         parent,
         args,
         context,
@@ -455,9 +379,8 @@ export function wrap(...rules: Rule[]): Rule {
     (resolve, parent, args, context, info) => resolve(parent, args, context, info as GraphQLResolveInfo),
   );
 
-  // Argument-scoping rules advertise the argument they inject into so
-  // `applyPermissions` can check the field declares it. Nesting one must not
-  // hide it, so the composed rule re-advertises every target beneath it.
+  // Scoping rules advertise the argument they rewrite, so `applyPermissions` can check the field
+  // declares it. The composed rule re-advertises every one beneath it.
   const targets = [...new Set(rules.flatMap((operand) => scopeInfoOf(operand)?.into ?? []))];
   if (targets.length > 0) {
     markScope(composed, { into: targets });

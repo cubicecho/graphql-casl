@@ -70,6 +70,16 @@ describe('rule', () => {
     await expect(rule(async () => 'async denial')(vi.fn(), null, null, {}, info)).rejects.toThrow('async denial');
   });
 
+  it('awaits an answer whose promise is itself a function', async () => {
+    const settled = Promise.resolve(false);
+    // biome-ignore lint/suspicious/noThenProperty: the value under test is a callable thenable
+    const callable = Object.assign(() => undefined, { then: settled.then.bind(settled) }) as unknown as Promise<false>;
+    const resolve = vi.fn();
+
+    await expect(rule(() => callable)(resolve, null, null, {}, info)).rejects.toThrow('Forbidden');
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
   it('is checkable and carries its name', () => {
     const r = rule(() => true, { name: 'isSelf' });
     expect(isCheckableRule(r)).toBe(true);
@@ -741,5 +751,70 @@ describe('rule — synchronous checks', () => {
     const ctx = {};
     expect(r(syncResolve('first'), { id: 1 }, {}, ctx, info)).toBe('first');
     expect(r(syncResolve('second'), { id: 1 }, {}, ctx, info)).toBe('second');
+  });
+});
+
+describe('wrap — a rule that calls resolve() bare', () => {
+  const bare: Rule = async (resolve) => resolve();
+
+  it('gives the inner rule the parent and arguments of the call', async () => {
+    const isOwner = rule((parent, args) => (parent as { owner: string }).owner === (args as { as: string }).as);
+    const resolve = vi.fn().mockResolvedValue('ok');
+    const guard = wrap(bare, isOwner);
+
+    await expect(guard(resolve, { owner: 'bob' }, { as: 'alice' }, {}, info)).rejects.toThrow('Forbidden');
+    await expect(guard(resolve, { owner: 'bob' }, { as: 'bob' }, {}, info)).resolves.toBe('ok');
+    expect(resolve).toHaveBeenCalledExactlyOnceWith({ owner: 'bob' }, { as: 'bob' }, {}, info);
+  });
+});
+
+describe('rule caching — values with no JSON form', () => {
+  class Upload {
+    constructor(name: string) {
+      this.name = name;
+    }
+    readonly name: string;
+  }
+
+  it.each([
+    { kind: 'a Set', first: new Set(['ok']), second: new Set(['bad']) },
+    { kind: 'a Map', first: new Map([['a', 1]]), second: new Map([['a', 2]]) },
+    { kind: 'a class instance', first: new Upload('a.png'), second: new Upload('b.png') },
+    { kind: 'a function', first: () => 1, second: () => 2 },
+    { kind: 'a symbol', first: Symbol('a'), second: Symbol('b') },
+    { kind: 'a non-finite number', first: Number.NaN, second: Number.POSITIVE_INFINITY },
+  ])('never shares an answer between two arguments that hold $kind', async ({ first, second }) => {
+    const seen: unknown[] = [];
+    const guard = rule(
+      (_parent, args) => {
+        seen.push((args as { where: { value: unknown } }).where.value);
+        return true;
+      },
+      { cache: 'strict' },
+    );
+    const context = {};
+
+    await guard(vi.fn(), null, { where: { value: first } }, context, info);
+    await guard(vi.fn(), null, { where: { value: second } }, context, info);
+
+    expect(seen).toEqual([first, second]);
+  });
+
+  it('still caches a value that names its own JSON form', async () => {
+    let calls = 0;
+    const guard = rule(
+      () => {
+        calls++;
+        return true;
+      },
+      { cache: 'strict' },
+    );
+    const context = {};
+
+    await guard(vi.fn(), null, { since: new Date(0) }, context, info);
+    await guard(vi.fn(), null, { since: new Date(0) }, context, info);
+    await guard(vi.fn(), null, { since: new Date(1) }, context, info);
+
+    expect(calls).toBe(2);
   });
 });

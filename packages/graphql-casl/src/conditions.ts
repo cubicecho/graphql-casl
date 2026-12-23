@@ -1,19 +1,10 @@
 /**
- * Translating CASL's condition objects into another dialect's *leaves*.
+ * Translates CASL's condition objects into another dialect's comparisons.
  *
  * @remarks
- * {@link FilterAdapter} has two shapes. A {@link SkeletonAdapter} controls only
- * the boolean skeleton and passes each rule's conditions through as written —
- * fine when the conditions are already in the target dialect's terms. A
- * {@link LeafAdapter} controls the leaves too: this module walks the condition
- * object and hands the adapter one flat {@link LeafCondition} at a time, so a
- * dialect that spells equality `{ ownerId: { equals: 'u1' } }` never has to
- * reimplement the walk.
- *
- * The walk follows mongo's semantics, because that is what CASL conditions are:
- * a dotted key is a path, a *nested object* is an equality comparison against
- * that whole object, and an object whose keys all start with `$` is a set of
- * operators applied to one path.
+ * The walk follows mongo's semantics, as CASL does: a dotted key is a path, a *nested object* is an
+ * equality comparison against that whole object, and an object whose keys all start with `$` is a set of
+ * operators on one path.
  */
 
 /**
@@ -57,17 +48,13 @@ export const LEAF_OPERATORS: ReadonlySet<string> = new Set<LeafOperator>([
 
 /** One comparison, flattened out of a condition object. */
 export interface LeafCondition {
-  /**
-   * The field being compared, already split on `.` — `'author.id'` arrives as
-   * `['author', 'id']`. A single-element path is the common case.
-   */
+  /** The field being compared, split on `.`: `'author.id'` arrives as `['author', 'id']`. */
   readonly path: readonly string[];
   /** The comparison to apply. A bare value is reported as `$eq`. */
   readonly operator: LeafOperator;
   /**
-   * The right-hand side, exactly as written on the rule. For `$elemMatch` this
-   * is the nested condition object, un-walked — element matching has no
-   * dialect-independent shape.
+   * The right-hand side, as written on the rule. For `$elemMatch` it is the nested condition object,
+   * which is not walked.
    */
   readonly value: unknown;
 }
@@ -78,46 +65,40 @@ export interface AdapterCore<TFilter> {
   and(filters: TFilter[]): TFilter;
   /** Any of these may hold. */
   or(filters: TFilter[]): TFilter;
-  /** The filter that matches every row — no restriction at all. */
+  /** The filter that matches every row. */
   everything(): TFilter;
-  /**
-   * The filter that matches no row. Optional, and only used by argument
-   * scoping's `onDenyAll: 'nothing'`.
-   */
+  /** The filter that matches no row. Only argument scoping's `onDenyAll: 'nothing'` needs it. */
   nothing?(): TFilter;
 }
 
 /**
- * A dialect that controls the boolean skeleton and passes conditions through
- * verbatim.
+ * A dialect that controls the boolean operators and passes conditions through verbatim.
+ *
+ * @typeParam TFilter - The filter type this dialect produces.
  *
  * @remarks
- * The leaves are the rule's conditions as written, so a rule using `$in` still
- * yields `$in` inside a Prisma-shaped tree. Use a {@link LeafAdapter} when the
- * target dialect spells its comparisons differently.
+ * A rule using `$in` still yields `$in` in the result. Use a {@link LeafAdapter} when the target dialect
+ * spells its comparisons differently.
  */
 export interface SkeletonAdapter<TFilter> extends AdapterCore<TFilter> {
-  /**
-   * One rule's conditions as a filter. An `inverted` rule (`cannot`) must come
-   * back **negated** — it is a restriction, not a permission.
-   */
+  /** One rule's conditions as a filter. An `inverted` rule (`cannot`) must come back **negated**. */
   rule(conditions: object, inverted: boolean): TFilter;
   leaf?: never;
 }
 
 /**
- * A dialect that controls the leaves as well as the skeleton.
+ * A dialect that controls the comparisons as well as the boolean operators.
+ *
+ * @typeParam TFilter - The filter type this dialect produces.
  *
  * @remarks
- * Each comparison in a rule's conditions is delivered as one
- * {@link LeafCondition}; the walker handles dotted paths, multi-operator
- * objects, and the `$and`/`$or`/`$nor` groups that rehydrated database rules
- * can contain.
+ * Each comparison arrives as one {@link LeafCondition}. The walker handles dotted paths, several
+ * operators on one path, and `$and`/`$or`/`$nor` groups.
  */
 export interface LeafAdapter<TFilter> extends AdapterCore<TFilter> {
   /** One comparison as a filter. */
   leaf(condition: LeafCondition): TFilter;
-  /** Negation — used for `cannot` rules and for `$nor`. */
+  /** Negation, for `cannot` rules and for `$nor`. */
   not(filter: TFilter): TFilter;
   rule?: never;
 }
@@ -141,16 +122,15 @@ export function isLeafAdapter<TFilter>(adapter: FilterAdapter<TFilter>): adapter
 }
 
 /**
- * Normalizes either adapter kind into the single `(conditions, inverted)`
- * function the fold uses, walking the conditions when the adapter wants leaves.
+ * Normalizes either adapter kind into one function from a rule's conditions to a filter.
  *
  * @param adapter - Either adapter kind.
- * @returns A function from one rule's conditions to a filter.
+ * @returns The function; its second argument says whether the rule is a `cannot`.
  */
 export function ruleTranslator<TFilter>(
   adapter: FilterAdapter<TFilter>,
 ): (conditions: object, inverted: boolean) => TFilter {
-  if (isLeafAdapter(adapter) === false) {
+  if (!isLeafAdapter(adapter)) {
     return adapter.rule.bind(adapter);
   }
   const leafAdapter = adapter;
@@ -175,19 +155,19 @@ function combine<TFilter>(parts: TFilter[], adapter: LeafAdapter<TFilter>): TFil
 }
 
 /**
- * One condition object — an implicit AND over its keys.
+ * Translates one condition object, an implicit AND over its keys.
  *
  * @param conditions - The condition object.
  * @param adapter - Builds the filter.
  * @returns The filter.
+ * @throws If the conditions use an operator a leaf adapter is not handed.
  */
 function walk<TFilter>(conditions: object, adapter: LeafAdapter<TFilter>): TFilter {
   const parts: TFilter[] = [];
 
   for (const [key, value] of Object.entries(conditions)) {
     if (key === '$and' || key === '$or' || key === '$nor') {
-      // Rules rehydrated from a database can carry these; the typed builder
-      // cannot emit them, so they are rare but must not be dropped.
+      // The typed builder cannot emit these, but rules loaded from a database can hold them.
       const group = asGroup(key, value).map((member) => walk(member, adapter));
       if (key === '$and') {
         parts.push(adapter.and(group));
@@ -216,22 +196,24 @@ function walk<TFilter>(conditions: object, adapter: LeafAdapter<TFilter>): TFilt
  *
  * @param key - The group operator, for the message.
  * @param value - Its right-hand side.
- * @returns The conditions. Throws when `value` is not an array.
+ * @returns The conditions.
+ * @throws If `value` is not an array.
  */
 function asGroup(key: string, value: unknown): object[] {
-  if (Array.isArray(value) === false) {
+  if (!Array.isArray(value)) {
     throw new Error(`graphql-casl: \`${key}\` in a condition must be an array of conditions.`);
   }
   return value;
 }
 
 /**
- * One `field: <rhs>` entry — either a set of operators, or a bare equality.
+ * Translates one `field: value` entry: a set of operators, or a bare equality.
  *
  * @param path - The field path, split on dots.
  * @param value - The right-hand side.
  * @param adapter - Builds the filter.
  * @returns The filter.
+ * @throws If an operator is not a {@link LeafOperator}.
  */
 function field<TFilter>(path: string[], value: unknown, adapter: LeafAdapter<TFilter>): TFilter {
   const operators = operatorEntries(value);
@@ -240,7 +222,7 @@ function field<TFilter>(path: string[], value: unknown, adapter: LeafAdapter<TFi
   }
 
   const parts = operators.map(([operator, operand]) => {
-    if (LEAF_OPERATORS.has(operator) === false) {
+    if (!LEAF_OPERATORS.has(operator)) {
       throw new Error(
         `graphql-casl: unsupported condition operator \`${operator}\` on \`${path.join('.')}\`. ` +
           'A leaf adapter cannot translate it, and dropping it would widen access. Use a ' +
@@ -253,17 +235,15 @@ function field<TFilter>(path: string[], value: unknown, adapter: LeafAdapter<TFi
 }
 
 /**
- * The operator entries of a right-hand side, or `undefined` when it is a plain
- * value to compare with `$eq`.
+ * The operator entries of a right-hand side, or `undefined` when it is a value to compare with `$eq`.
  *
  * @param value - The right-hand side.
- * @returns The entries. Throws when operators and plain keys are mixed.
+ * @returns The entries.
+ * @throws If operators and plain keys are mixed, which mongo rejects too.
  *
  * @remarks
- * A *nested* object is a value, not a path: mongo reads `{ author: { id: 5 } }`
- * as "author equals this exact document". Only an object whose keys all start
- * with `$` is a set of operators. A mixture is neither, and mongo rejects it —
- * so this does too, rather than guessing.
+ * A *nested* object is a value: mongo reads `{ author: { id: 5 } }` as "author equals this exact
+ * document".
  */
 function operatorEntries(value: unknown): [string, unknown][] | undefined {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) {
@@ -279,7 +259,7 @@ function operatorEntries(value: unknown): [string, unknown][] | undefined {
     return undefined;
   }
   if (dollars.length !== entries.length) {
-    const plain = entries.find(([key]) => key.startsWith('$') === false);
+    const plain = entries.find(([key]) => !key.startsWith('$'));
     throw new Error(
       `graphql-casl: a condition cannot mix operators with plain keys (found \`${plain?.[0]}\` ` +
         `alongside \`${dollars[0]?.[0]}\`).`,

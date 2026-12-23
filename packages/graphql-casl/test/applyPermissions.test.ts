@@ -1850,3 +1850,67 @@ describe('applyPermissions — inPlace', () => {
     expect(result.data).toEqual({ echo: 'rewritten' });
   });
 });
+
+describe('applyPermissions — names shared with Object.prototype', () => {
+  function schemaWith(): GraphQLSchema {
+    return makeExecutableSchema({
+      typeDefs: /* GraphQL */ `
+        interface Named {
+          constructor: String
+        }
+        interface Labelled {
+          constructor: String
+        }
+        type Row implements Named & Labelled {
+          id: ID!
+          constructor: String
+        }
+        type toString {
+          id: ID!
+        }
+        type Query {
+          row: Row
+          other: toString
+        }
+      `,
+      resolvers: { Query: { row: () => ({ id: '1', constructor: 'mine' }) } },
+    });
+  }
+
+  it('guards a field the map does not name with the fallback rule', async () => {
+    const schema = applyPermissions(
+      schemaWith(),
+      { Query: accept, Row: { id: accept } },
+      {
+        fallbackRule: deny,
+      },
+    );
+
+    const result = await graphql({ schema, source: '{ row { id constructor } }' });
+
+    expect(result.errors?.[0]?.message).toBe('Forbidden');
+    expect(result.data?.row).toEqual({ id: '1', constructor: null });
+  });
+
+  it('leaves such a field unguarded without a fallback rule', () => {
+    const ruleFor = resolvePermissions(schemaWith(), { Row: { id: accept } });
+
+    expect(ruleFor('Row', 'constructor')).toBeUndefined();
+  });
+
+  it('guards a type the map does not name with the fallback rule', () => {
+    const ruleFor = resolvePermissions(schemaWith(), {}, { fallbackRule: deny });
+
+    expect(ruleFor('toString', 'id')).toBe(deny);
+  });
+
+  it('still reports two interfaces that disagree about such a field', () => {
+    const permissions: LooseMap = {
+      Named: { constructor: accept },
+      Labelled: { constructor: deny },
+      Row: { id: accept },
+    };
+
+    expect(() => validatePermissions(schemaWith(), permissions)).toThrow(/Row\.constructor/);
+  });
+});

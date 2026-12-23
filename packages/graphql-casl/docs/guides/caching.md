@@ -31,8 +31,10 @@ never allocates a promise of its own.
 `'strict'` keys on the parent's *identity* and the arguments' *content* (keys
 are sorted, so `{ a, b }` and `{ b, a }` match). It does not key on the field
 name: a rule whose answer differs per field of the same parent — `createCan.fields`
-is one — needs `'no_cache'` or a key function. Arguments that cannot be
-serialised (a `BigInt`, a cycle) make that call run uncached rather than throw.
+is one — needs `'no_cache'` or a key function. Arguments that JSON cannot tell
+apart make that call run uncached rather than throw or share an answer: a
+`BigInt`, a cycle, a `Set`, a `Map`, an upload, or any other class instance
+without a `toJSON`.
 
 When neither level fits, pass a function and key on whatever you like.
 Returning `undefined` skips the cache for that call:

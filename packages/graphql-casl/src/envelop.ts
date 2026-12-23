@@ -1,25 +1,12 @@
 /**
- * The envelop integration — the optional entry point,
- * `@vantreeseba/graphql-casl/envelop`.
+ * The [envelop](https://the-guild.dev/graphql/envelop) integration,
+ * `@vantreeseba/graphql-casl/envelop`: enforces a permissions map without wrapping the schema.
  *
  * @remarks
- * `applyPermissions` wraps a schema up front, which needs a schema you own
- * and can replace. That is awkward on Apollo Server 4+, on federated gateways,
- * and anywhere the schema is built or swapped for you. {@link useGraphQLCasl}
- * hooks resolvers as [envelop](https://the-guild.dev/graphql/envelop) hands them
- * over, so the same map works wherever envelop does — GraphQL Yoga, Apollo with
- * the envelop integration, Hive Gateway, `graphql-ws`.
- *
- * The permission logic itself is not reimplemented here: the plugin calls
- * {@link resolvePermissions}, so wildcard precedence, `fallbackRule` coverage,
- * error control, filtering and map validation behave exactly as they do under
- * `applyPermissions`. One thing it can do that `applyPermissions` cannot: under
- * `onDeny: 'filter'` it sees the finished result, so the denials a field could
- * not carry itself are reported without any call to {@link reportDenials}.
- *
- * `@envelop/core` and `@envelop/on-resolve` are **optional** peer dependencies —
- * they are only needed by consumers who import this entry point, which is why
- * the main entry point still has no runtime dependencies of its own.
+ * {@link useGraphQLCasl} calls {@link resolvePermissions}, so the map and its options mean what they mean
+ * under `applyPermissions`, except on a subscription field. The plugin guards that field's `resolve` and
+ * never its `subscribe`, so a denied caller still starts the source stream and is refused on each event.
+ * `@envelop/core` and `@envelop/on-resolve` are optional peer dependencies that only this entry needs.
  *
  * @example
  * ```ts
@@ -35,7 +22,11 @@
  * @packageDocumentation
  */
 
-import { handleStreamOrSingleExecutionResult, type Plugin } from '@envelop/core';
+import {
+  handleStreamOrSingleExecutionResult,
+  type OnExecuteDoneHookResultOnNextHookPayload,
+  type Plugin,
+} from '@envelop/core';
 import { useOnResolve } from '@envelop/on-resolve';
 import type { GraphQLField, GraphQLSchema } from 'graphql';
 import {
@@ -55,8 +46,7 @@ import type { PermissionsMap } from './rules.js';
  * @typeParam TResolvers - Your generated `Resolvers` type.
  */
 export interface GraphQLCaslPluginOptions<TResolvers>
-  // `inPlace` is about how `applyPermissions` hands back a schema; the plugin
-  // never rebuilds one, so the option has nothing to mean here.
+  // The plugin never rebuilds a schema, so `inPlace` has no meaning here.
   extends Omit<ApplyPermissionsOptions, 'inPlace'> {
   /** The map to enforce. Validated against the schema when the schema arrives. */
   permissions: PermissionsMap<TResolvers>;
@@ -69,17 +59,12 @@ export interface GraphQLCaslPluginOptions<TResolvers>
  * @typeParam TContext - The plugin's context type.
  * @param options - The map and the {@link ApplyPermissionsOptions}.
  * @returns The envelop plugin.
- * @throws `PermissionsError` if the map does not line up with the schema.
+ * @throws `PermissionsError` If the options contradict each other.
  *
  * @remarks
- * The map is validated against the schema as soon as envelop provides one, so a
- * map naming a type or field the schema does not have throws a `PermissionsError`
- * at that point rather than mid-query. A schema swapped at runtime is
- * re-validated and re-resolved.
- *
- * Introspection is never guarded, and a field with no resolver of its own is
- * guarded too — the default resolver is wrapped like any other, which is what
- * makes a `canUser.fields(...)` rule on a plain object type work here.
+ * The map is validated when envelop provides a schema, and again when one is swapped in; a stale map
+ * throws a `PermissionsError` there. A field with no resolver of its own is guarded too. Filtered denials
+ * are merged into the result, so there is no {@link reportDenials} call to add.
  *
  * @example
  * ```ts
@@ -94,21 +79,15 @@ export function useGraphQLCasl<
   TContext extends Record<string, any> = Record<string, any>,
 >(options: GraphQLCaslPluginOptions<TResolvers>): Plugin<TContext> {
   const { permissions, ...permissionOptions } = options;
-  // Resolved here rather than read off the key, so `strict` alone (which
-  // defaults the mode to `'filter'`) still gets its report hook. Resolving also
-  // rejects a contradictory pair at wiring time, before any schema arrives.
+  // `strict` alone sets the mode to `'filter'`, so the resolved mode decides on the report hook. This
+  // also rejects contradictory options before any schema arrives.
   const filtering = denialModeOf(permissionOptions) === DenialMode.Filter;
-  // `disabled` still validates — `permissionsFor` runs on every schema — but
-  // installs no resolver hook, so nothing is wrapped.
+  // `disabled` still validates on every schema, but installs no resolver hook.
   const enforcing = permissionOptions.disabled !== true;
 
-  /** Per schema, because envelop may hand over a new one at any point. */
+  /** The lookup for each schema; envelop may hand over a new one at any point. */
   const resolvers = new WeakMap<GraphQLSchema, PermissionResolver>();
-  /**
-   * Fields already wrapped, so a rule is never applied twice to one field.
-   * Keyed on the field definition itself — unique per schema, and looked up
-   * without building a `Type.field` string on every resolver call.
-   */
+  /** Fields already wrapped, keyed on their definitions, so a rule is never applied twice to one field. */
   const guarded = new WeakSet<GraphQLField<unknown, unknown>>();
 
   /** Resolves the map against a schema once, then reuses that lookup. */
@@ -116,17 +95,23 @@ export function useGraphQLCasl<
     return getOrCreate(resolvers, schema, () => resolvePermissions<TResolvers>(schema, permissions, permissionOptions));
   }
 
+  /** Merges the denials held for a request into one result: a response, or one event of a stream. */
+  function reportInto({ args, result, setResult }: OnExecuteDoneHookResultOnNextHookPayload<TContext>): void {
+    const reported = reportDenials(args.contextValue, result);
+    if (reported !== result) {
+      setResult(reported);
+    }
+  }
+
   const plugin: Plugin<TContext> = {
     onPluginInit({ addPlugin }) {
-      if (enforcing === false) {
+      if (!enforcing) {
         return;
       }
       addPlugin(
         useOnResolve<TContext>(({ info, resolver, replaceResolver }) => {
-          // `replaceResolver` is permanent for the field, not per call, so this
-          // runs once per field and every later call reuses the wrapper. This
-          // callback itself still runs per call, so the "already done" test is
-          // kept to one `WeakSet` lookup.
+          // `replaceResolver` is permanent for the field, but this callback runs on every call, so the
+          // test for an already wrapped field stays one `WeakSet` lookup.
           const field = info.parentType.getFields()[info.fieldName];
           if (!field || guarded.has(field)) {
             return;
@@ -140,18 +125,10 @@ export function useGraphQLCasl<
 
           replaceResolver((root, args, context, resolveInfo) =>
             rule(
-              // Not `async`: a synchronous resolver stays synchronous, which
-              // is what lets a `rule()` guard resolve a field without a
-              // promise. The declared `Promise` return is satisfied in the
-              // sense `Rule` documents.
-              (p, a, c, i) =>
-                resolver(
-                  p,
-                  a as Record<string, unknown>,
-                  c as TContext,
-                  // biome-ignore lint/style/noNonNullAssertion: middleware always forwards info
-                  i!,
-                ) as Promise<unknown>,
+              // Not `async`, so a synchronous resolver stays synchronous. An argument the rule leaves
+              // out is the current call's.
+              (p = root, a = args, c = context, i = resolveInfo) =>
+                resolver(p, a as Record<string, unknown>, c as TContext, i) as Promise<unknown>,
               root,
               args,
               context,
@@ -162,27 +139,20 @@ export function useGraphQLCasl<
       );
     },
 
-    // Validate eagerly: a broken map should fail at wiring time, not on the
-    // first query that happens to touch the offending field.
+    // A broken map fails here, before any query runs.
     onSchemaChange({ schema }) {
       permissionsFor(schema);
     },
   };
 
-  // Under `onDeny: 'filter'` the denials a field could not carry itself — a
-  // non-null list's `[]`, everything under `report: 'extensions'` — are merged
-  // into the result once execution is done. This is the hook graphql-middleware
-  // never offers `applyPermissions`, and the reason `reportDenials` is public.
+  // Merges the denials a field could not carry itself once execution is done.
   if (filtering && enforcing) {
     plugin.onExecute = () => ({
-      onExecuteDone(payload) {
-        return handleStreamOrSingleExecutionResult(payload, ({ args, result, setResult }) => {
-          const reported = reportDenials(args.contextValue, result);
-          if (reported !== result) {
-            setResult(reported);
-          }
-        });
-      },
+      onExecuteDone: (payload) => handleStreamOrSingleExecutionResult(payload, reportInto),
+    });
+    // A subscription's events are executed without `onExecute`.
+    plugin.onSubscribe = () => ({
+      onSubscribeResult: (payload) => handleStreamOrSingleExecutionResult(payload, reportInto),
     });
   }
 

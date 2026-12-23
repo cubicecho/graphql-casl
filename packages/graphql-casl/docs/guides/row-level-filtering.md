@@ -45,7 +45,9 @@ passes each rule's conditions through as written, so a rule using
 
 When the target dialect spells its comparisons differently, supply `leaf`
 instead of `rule` and the conditions are walked for you — one comparison at a
-time, with dotted keys already split into a path:
+time, with dotted keys already split into a path. As in mongo, a nested object is
+a value and not a path: `{ author: { id: 5 } }` reaches `leaf` as one `$eq`
+against the whole object.
 
 ```ts
 const sqlishFilter: FilterAdapter<object> = {

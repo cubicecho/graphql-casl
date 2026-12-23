@@ -78,6 +78,14 @@ describe('graphql-casl codegen plugin', () => {
     expect(content).toContain('export const makeAbility = () => createGraphQLAbility<SubjectsMap>();');
   });
 
+  it('keeps the default of an option that is present but undefined', async () => {
+    const { prepend, content } = await run({ importPath: undefined, typedName: undefined, abilityName: 'makeAbility' });
+
+    expect(prepend[0]).toContain("from '@vantreeseba/graphql-casl'");
+    expect(content).toContain('export const typed = createTyped<AppSubjectMap>();');
+    expect(content).toContain('export const makeAbility = ');
+  });
+
   it('validate accepts valid (string / undefined / absent) config', async () => {
     await expect(
       validate(schema, [], { subjectConstName: 'S', importPath: undefined }, 'out.ts', []),

@@ -53,7 +53,7 @@ export const yoga = createYoga({
 });
 ```
 
-It takes every `applyPermissions` option except `inPlace`, with the same meaning. It validates the map when the schema arrives, guards fields that have no resolver of their own, and reports filtered denials itself. Use it or `applyPermissions`, never both.
+It takes every `applyPermissions` option except `inPlace`, with the same meaning. It validates the map when the schema arrives, guards fields that have no resolver of their own, and reports filtered denials itself, on each event of a subscription too. It guards a subscription field's `resolve` and never its `subscribe`, so a denied caller still opens the stream and is refused on each event: check inside `subscribe` as well. Use it or `applyPermissions`, never both.
 
 ## Apollo Server
 

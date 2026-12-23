@@ -13,6 +13,7 @@ import {
   DenialMode,
   DenialReport,
   deny,
+  type FilterAdapter,
   type GraphQLAbility,
   isAction,
   isCheckableRule,
@@ -25,7 +26,7 @@ import {
   UnconditionedSubjectMode,
   WILDCARD,
 } from '../src/index.js';
-import { OnDenyAll } from '../src/scoping.js';
+import { OnDenyAll, scopeArgs } from '../src/scoping.js';
 
 // An example subject map — in a real app this comes from SubjectMap<Resolvers, ResolversTypes>.
 type ExampleSubjectMap = {
@@ -844,5 +845,69 @@ describe('createCan — rule cache option', () => {
     await read(resolve, null, {}, ctx, info);
     expect(getAbility).toHaveBeenCalledOnce();
     expect(resolve).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('createCan — callbacks that answer with undefined', () => {
+  // A context is often `any`, so a callback typed `boolean` can return `undefined`.
+  const absent = undefined as unknown as boolean;
+  const undecidedAuth = createCan<TestContext, ExampleSubjectMap>(
+    async () => buildAbility('u1'),
+    () => absent,
+    typed,
+  );
+  const undecidedAbility = createCan<TestContext, ExampleSubjectMap>(
+    async () => ({ can: () => absent }),
+    () => true,
+    typed,
+  );
+  const adapter: FilterAdapter<object> = {
+    rule: (conditions) => conditions,
+    and: (filters) => ({ AND: filters }),
+    or: (filters) => ({ OR: filters }),
+    everything: () => ({}),
+  };
+
+  it.each([
+    { form: 'the pre-execution form', guard: undecidedAuth(Actions.read, 'Note') },
+    { form: 'fields', guard: undecidedAuth.fields(Actions.read, 'Note') },
+    { form: 'onResult', guard: undecidedAuth.onResult(Actions.read, 'Note') },
+    { form: 'scopeArgs', guard: scopeArgs(undecidedAuth, Actions.read, 'Note', { adapter }) },
+  ])('refuses the caller in $form when isAuthenticated does', async ({ guard }) => {
+    const resolve = vi.fn();
+
+    await expect(guard(resolve, null, {}, {}, resultInfo)).rejects.toThrow('Not authenticated');
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { form: 'the pre-execution form', guard: undecidedAbility(Actions.read, 'Note') },
+    { form: 'fields', guard: undecidedAbility.fields(Actions.read, 'Note') },
+    { form: 'onResult', guard: undecidedAbility.onResult(Actions.read, 'Note') },
+  ])('denies in $form when the ability does', async ({ guard }) => {
+    const resolve = vi.fn().mockResolvedValue({ id: 'n1', userId: 'u1' });
+
+    await expect(guard(resolve, null, {}, {}, resultInfo)).rejects.toThrow('Forbidden');
+  });
+});
+
+describe('createCan.fields — CASL reason plumbing', () => {
+  it('uses the reason of the rule on that field', async () => {
+    const canUser = createCan<TestContext, ExampleSubjectMap>(
+      async () => {
+        const { can, cannot, build } = createGraphQLAbility<ExampleSubjectMap>();
+        can(Actions.read, 'Note');
+        cannot(Actions.read, 'Note', ['userId']).because('the owner is private');
+        return build();
+      },
+      () => true,
+      typed,
+    );
+    const guard = canUser.fields(Actions.read, 'Note');
+    const userIdInfo = { ...resultInfo, fieldName: 'userId' } as GraphQLResolveInfo;
+
+    await expect(guard(vi.fn(), { id: 'n1', userId: 'u1' }, {}, {}, userIdInfo)).rejects.toThrow(
+      'the owner is private',
+    );
   });
 });

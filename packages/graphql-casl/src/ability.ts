@@ -9,15 +9,7 @@
 /** The CASL action verbs supported by this middleware. */
 export type Action = 'create' | 'read' | 'update' | 'delete' | 'manage';
 
-/**
- * Const object holding every {@link Action} value — use instead of raw strings
- * in `can`/`cannot` calls and rule definitions to get autocomplete and catch
- * typos at compile time.
- *
- * @remarks
- * The `satisfies` clause validates full coverage: TypeScript errors if `Action`
- * gains a new value and this object is not updated.
- */
+/** Every {@link Action}, by name: `Actions.read` autocompletes and is checked where the raw string is typed. */
 export const Actions = {
   create: 'create',
   read: 'read',
@@ -40,17 +32,11 @@ export function isAction(value: unknown): value is Action {
 }
 
 /**
- * Minimal structural type for anything with a CASL-style `can` method — what
- * the rule layer needs to check an action against a subject.
+ * Anything with a CASL-style `can` method, which is all the rule layer needs to check an action.
  *
  * @remarks
- * A typed {@link GraphQLAbility} satisfies it; the method shape keeps
- * type-checking for consumers who annotate their ability with this type, unlike
- * a `(...args: any[])` shim.
- *
- * The optional third argument is CASL's field-level check
- * (`can('read', user, 'email')`), which `createCan(...).fields` uses to decide a
- * whole type's fields from the ability alone.
+ * A typed {@link GraphQLAbility} satisfies it. The optional third argument is CASL's field-level check,
+ * which `createCan(...).fields` uses.
  */
 export type AbilityLike = {
   // biome-ignore lint/suspicious/noExplicitAny: subject is opaque to the rule layer; the action stays type-checked

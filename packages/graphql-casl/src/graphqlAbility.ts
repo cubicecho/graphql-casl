@@ -1,19 +1,11 @@
 /**
- * The schema-typed ability.
+ * The schema-typed ability: a CASL `MongoAbility` whose conditions are typed against each subject's
+ * fields.
  *
  * @remarks
- * {@link GraphQLAbility} is a CASL `MongoAbility` whose subjects are detected
- * by `__typename` and whose `can`/`cannot` conditions are statically typed
- * against each subject's fields. {@link createGraphQLAbility} returns a builder
- * bound to your subject map; {@link buildGraphQLAbility} reconstructs an
- * ability from stored {@link GraphQLRule}s.
- *
- * Subjects are discriminated by `__typename` — CASL's `TaggedInterface` natively
- * accepts a required `__typename` tag, so no `__caslSubjectType__` is needed.
- * Conditions use CASL's standard mongo-query operators (`$eq`, `$in`, `$gt`, …),
- * matched by CASL's own `mongoQueryMatcher`. Rules are plain JSON
- * ({@link GraphQLRule}), so they can be persisted in a database and
- * loaded/cached at startup.
+ * Subjects are detected by `__typename`, which CASL's `TaggedInterface` accepts, so no
+ * `__caslSubjectType__` is needed. Conditions use CASL's standard mongo-query operators, matched by its
+ * own `mongoQueryMatcher`.
  */
 
 import {
@@ -29,11 +21,13 @@ import type { Action } from './ability.js';
 type Tagged<K extends string, T> = T & { __typename: K };
 
 /**
- * The CASL ability-tuple union derived from a {@link SubjectMap}: each subject
- * name `K` is paired with both its `__typename`-tagged object type and the bare
- * string literal, plus a `[Action, 'all']` member for `manage`/`all`-style rules.
+ * The CASL ability-tuple union derived from a {@link SubjectMap}.
  *
  * @typeParam TSubjectMap - The subject map, e.g. `SubjectMap<Resolvers, ResolversTypes>`.
+ *
+ * @remarks
+ * Each subject name is paired with its `__typename`-tagged object type and with the bare name, plus a
+ * `[Action, 'all']` member for rules on every subject.
  */
 export type GraphQLAbilities<TSubjectMap extends Record<string, object>> =
   | {
@@ -42,22 +36,23 @@ export type GraphQLAbilities<TSubjectMap extends Record<string, object>> =
   | [Action, 'all'];
 
 /**
- * A CASL {@link https://casl.js.org | MongoAbility} whose conditions are
- * statically typed against your schema. `can('update', 'Note', { userId })` only
- * accepts fields that exist on `Note`, and conditions use the standard CASL
- * mongo-query operators (`$eq`/`$ne`/`$in`/`$nin`/`$gt`/`$gte`/`$lt`/`$lte`/…).
+ * A CASL {@link https://casl.js.org | MongoAbility} whose conditions are typed against your schema.
  *
  * @typeParam TSubjectMap - The subject map, e.g. `SubjectMap<Resolvers, ResolversTypes>`.
+ *
+ * @remarks
+ * `can('update', 'Note', { userId })` only accepts fields that exist on `Note`.
  */
 export type GraphQLAbility<TSubjectMap extends Record<string, object>> = MongoAbility<GraphQLAbilities<TSubjectMap>>;
 
 /**
- * A single serializable permission rule for a {@link GraphQLAbility}. This is a
- * plain JSON object (`action`, `subject`, optional `conditions`, `inverted`,
- * `fields`, `reason`), so a set of rules can be persisted in a database and
- * rehydrated with {@link buildGraphQLAbility} at app start.
+ * One serializable permission rule for a {@link GraphQLAbility}.
  *
  * @typeParam TSubjectMap - The subject map, e.g. `SubjectMap<Resolvers, ResolversTypes>`.
+ *
+ * @remarks
+ * It is a plain JSON object, so rules can be stored in a database and rebuilt with
+ * {@link buildGraphQLAbility}.
  */
 export type GraphQLRule<TSubjectMap extends Record<string, object>> = RawRuleOf<GraphQLAbility<TSubjectMap>>;
 
@@ -67,13 +62,11 @@ export type GraphQLAbilityOptions<TSubjectMap extends Record<string, object>> = 
 >;
 
 /**
- * Reads a subject's `__typename`. CASL only calls this for object subjects (bare
- * string subject names and `undefined` are handled before this runs), so a
- * missing or non-string `__typename` means an untagged object reached the check —
- * fail loud rather than silently denying, since CASL can't classify it.
+ * Reads a subject's `__typename`. CASL calls this for object subjects only.
  *
  * @param subject - The object subject.
- * @returns Its `__typename`. Throws when that is missing or not a string.
+ * @returns Its `__typename`.
+ * @throws If that is missing or not a string, since CASL would silently deny an untagged object.
  */
 function detectSubjectType(subject: { __typename?: unknown }): string {
   const typename = subject.__typename;
@@ -95,8 +88,7 @@ function detectSubjectType(subject: { __typename?: unknown }): string {
 function gqlAbilityOptions<TSubjectMap extends Record<string, object>>(
   overrides?: GraphQLAbilityOptions<TSubjectMap>,
 ): AbilityOptionsOf<GraphQLAbility<TSubjectMap>> {
-  // Drop present-but-`undefined` overrides so they can't silently clobber the
-  // default `__typename` detection (e.g. `build({ detectSubjectType: undefined })`).
+  // An override set to `undefined` must not replace the default `__typename` detection.
   const defined = Object.fromEntries(Object.entries(overrides ?? {}).filter(([, value]) => value !== undefined));
   return {
     detectSubjectType,
@@ -107,13 +99,11 @@ function gqlAbilityOptions<TSubjectMap extends Record<string, object>>(
 }
 
 /**
- * Reconstructs a {@link GraphQLAbility} from previously-stored {@link GraphQLRule}s
- * — the path for loading rules persisted in a database (and caching them) at app
- * start. Applies `__typename` detection (the mongo conditions matcher is built in).
+ * Rebuilds a {@link GraphQLAbility} from stored {@link GraphQLRule}s, with `__typename` detection.
  *
  * @typeParam TSubjectMap - The subject map, e.g. `SubjectMap<Resolvers, ResolversTypes>`.
  * @param rules - The stored rules.
- * @param options - Extra CASL ability options to override or extend the defaults.
+ * @param [options] - Extra CASL ability options to override or extend the defaults.
  * @returns The ability.
  *
  * @example
@@ -130,25 +120,19 @@ export function buildGraphQLAbility<TSubjectMap extends Record<string, object>>(
 }
 
 /**
- * Creates a CASL `AbilityBuilder` typed against your {@link SubjectMap}, with
- * `__typename` detection applied by `build()` (the mongo conditions matcher is
- * built in).
+ * Creates a CASL `AbilityBuilder` typed against your {@link SubjectMap}.
  *
  * @typeParam TSubjectMap - The subject map, e.g. `SubjectMap<Resolvers, ResolversTypes>`.
- * @returns A typed `AbilityBuilder` whose `build()` wires the GraphQL defaults.
+ * @returns A typed `AbilityBuilder` whose `build()` adds `__typename` detection.
  *
  * @remarks
- * The returned builder's `can` / `cannot` type their conditions per subject (see
- * {@link GraphQLAbility}). Read `builder.rules` (or `ability.rules`) to persist
- * the rules and later rehydrate them with {@link buildGraphQLAbility}.
+ * Store `builder.rules` or `ability.rules` to rebuild the ability later with {@link buildGraphQLAbility}.
  *
  * @example
  * ```ts
- * type AppSubjectMap = SubjectMap<Resolvers, ResolversTypes>;
- *
  * function defineAbilitiesFor(userId: string | undefined) {
- *   const { can, cannot, build } = createGraphQLAbility<AppSubjectMap>();
- *   if (!userId) return build(); // no rules ⇒ everything denied
+ *   const { can, build } = createGraphQLAbility<AppSubjectMap>();
+ *   if (!userId) return build(); // no rules: everything denied
  *   can('read', 'Note');
  *   can('update', 'Note', { userId });                  // equality
  *   can('read', 'Note', { status: { $in: ['live'] } }); // operators

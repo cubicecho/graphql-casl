@@ -1,10 +1,4 @@
-/**
- * What a denied field resolves to, and how the denial is reported.
- *
- * @remarks
- * The modes of `onDeny`, the value a field is masked with, and the per-request
- * record of the denials a response could not carry through the field itself.
- */
+/** What a denied field resolves to, and how the denial is reported. */
 
 import {
   type ExecutionResult,
@@ -22,58 +16,45 @@ import { isWeakKey } from './internal.js';
  * The `extensions.code` a denial carries under `onDeny: 'filter'`.
  *
  * @remarks
- * It is Apollo Router's code for a field its authorization directives removed
- * from a query, so clients and tooling that already handle the router's partial
- * responses handle these without learning a second vocabulary.
+ * It is Apollo Router's code for a field its authorization directives removed from a query.
  */
 export const UNAUTHORIZED_FIELD_OR_TYPE = 'UNAUTHORIZED_FIELD_OR_TYPE';
 
 /**
- * The response extension {@link reportDenials} fills under
- * `report: 'extensions'` — again Apollo Router's key, holding the same error
- * objects it would otherwise put in `errors`.
+ * The response extension {@link reportDenials} fills under `report: 'extensions'`, which is Apollo
+ * Router's key too.
  */
 export const AUTHORIZATION_ERRORS_EXTENSION = 'authorizationErrors';
 
-/**
- * What a denied field does — see {@link ApplyPermissionsOptions.onDeny}. The
- * object names each mode, so `onDeny: DenialMode.Filter` reads the same as
- * `onDeny: 'filter'`.
- */
+/** What a denied field does: `DenialMode.Filter` is `'filter'`. See {@link ApplyPermissionsOptions.onDeny}. */
 export const DenialMode = { Reject: 'reject', Filter: 'filter', Mask: 'mask' } as const;
 export type DenialMode = (typeof DenialMode)[keyof typeof DenialMode];
 
 /**
- * Where a filtered denial is reported — see {@link ApplyPermissionsOptions.report}.
- * The object names each place: `report: DenialReport.Extensions`.
+ * Where a filtered denial is reported: `DenialReport.Extensions` is `'extensions'`. See
+ * {@link ApplyPermissionsOptions.report}.
  */
 export const DenialReport = { Errors: 'errors', Extensions: 'extensions' } as const;
 export type DenialReport = (typeof DenialReport)[keyof typeof DenialReport];
 
 export type Mask = () => unknown;
 
-// Shared instances, so a wrapper built for one mask can serve every field with
-// the same one — see `withErrorControl`.
+// Shared instances, so `resolvePermissions` keeps one wrapper per rule and mask.
 const MASK_NULL: Mask = () => null;
 const MASK_LIST: Mask = () => [];
 
 /**
- * The value a denied field is masked with, or `undefined` if it cannot be masked.
+ * Picks the value a denied field is masked with.
  *
  * @param fieldType - The field's declared type.
- * @returns A function producing `null` or `[]`.
+ * @returns A function producing `null` or a new `[]`, or `undefined` if the field cannot be masked.
  *
  * @remarks
- * A factory, not a value: `[]` handed to two requests would be the same array.
- *
- * Masking is bounded by the schema. A nullable field becomes `null`, and a
- * non-null *list* becomes `[]` — an empty list satisfies non-null, which is what
- * makes masking useful for the `[Todo!]!` shape where a thrown denial otherwise
- * nulls the whole branch. A non-null field of any other kind has no value that
- * satisfies it, so it keeps throwing.
+ * A nullable field becomes `null` and a non-null list becomes `[]`. No value satisfies any other non-null
+ * field, so it cannot be masked.
  */
 export function maskFor(fieldType: GraphQLOutputType): Mask | undefined {
-  if (isNonNullType(fieldType) === false) {
+  if (!isNonNullType(fieldType)) {
     return MASK_NULL;
   }
   if (isListType(fieldType.ofType)) {
@@ -91,10 +72,7 @@ interface DenialRecord {
 const recorded = new WeakMap<object, DenialRecord>();
 
 /**
- * The error a filtered denial is reported as: the denial's own words under the
- * standard code. A denial that already names a code — a check that returned a
- * `GraphQLError` with one, or a `fallbackError` that built one — is the rule
- * author's deliberate choice and is kept as is.
+ * Puts a denial under the standard code, unless it already names one.
  *
  * @param denial - The denial as the rule made it.
  * @returns The error to report.
@@ -113,25 +91,19 @@ function standardized(denial: Error): Error {
 }
 
 /**
- * Delivers a denial under `onDeny: 'filter'`: the field resolves to its mask and
- * the denial is reported.
+ * Delivers a denial under `onDeny: 'filter'`: the field resolves to its mask and the denial is reported.
  *
  * @param denial - The denial to report.
  * @param mask - Produces the field's masked value.
  * @param report - Where the denial is reported.
  * @param context - The request context, which keys the record.
  * @param info - The field's resolve info, for the path.
- * @returns The masked value, or a rejection when the field cannot be masked.
+ * @returns The masked value, or a rejection that carries the denial.
  *
  * @remarks
- * Where the field can carry the report itself it does — a nullable field that
- * rejects *is* `null` plus an error at that path, and needs no response hook.
- * Everything else goes through the per-request record {@link reportDenials}
- * drains: a non-null list, whose `[]` cannot also be an error, and every denial
- * under `report: 'extensions'`. A field with no mask at all — non-null, not a
- * list — cannot be filtered, and rejects with the standard code so the denial
- * propagates exactly as Apollo Router's does. So does a denial with nowhere to
- * be recorded, when the context is not an object.
+ * Under `report: 'errors'` a nullable field rejects, which GraphQL turns into `null` plus an error at its
+ * path. Any other masked denial is held for {@link reportDenials}. It also rejects when the field has no
+ * mask, or when the context is not an object and cannot key the record.
  */
 export function deliver(
   denial: Error,
@@ -141,7 +113,9 @@ export function deliver(
   info: GraphQLResolveInfo,
 ): unknown {
   const error = standardized(denial);
-  if (!mask || (mask === MASK_NULL && report === DenialReport.Errors) || isWeakKey(context) === false) {
+  const isNulledByGraphQL = mask === MASK_NULL && report === DenialReport.Errors;
+  const mustReject = !mask || isNulledByGraphQL || !isWeakKey(context);
+  if (mustReject) {
     return Promise.reject(error);
   }
   let record = recorded.get(context);
@@ -154,31 +128,24 @@ export function deliver(
 }
 
 /**
- * Merges the denials `onDeny: 'filter'` recorded for a request into its
- * execution result — the ones the response could not carry through the denied
- * field itself (see {@link ApplyPermissionsOptions.onDeny}).
+ * Merges the denials `onDeny: 'filter'` held for a request into its execution result.
  *
  * @param context - The request's context value: the one the resolvers saw.
  * @param result - The execution result to report into.
  * @returns The result with the denials merged in, or `result` itself if there were none.
  *
  * @remarks
- * The `/envelop` entry point calls this for you. Under `applyPermissions` no
- * hook sees the finished response, so call it from your server's own — Apollo
- * Server's `willSendResponse`, or straight after `execute`:
+ * Under `applyPermissions`, call it from your server's response hook or straight after `execute`; the
+ * `/envelop` and `/apollo` plugins call it for you. The denials land in `errors`, or in
+ * `extensions.authorizationErrors` under `report: 'extensions'`. Each context is reported once.
  *
+ * @example
  * ```ts
  * const result = reportDenials(contextValue, await execute({ schema, document, contextValue }));
  * ```
- *
- * Under `report: 'errors'` the denials are appended to `result.errors`; under
- * `report: 'extensions'` they are formatted into
- * `result.extensions.authorizationErrors`. The record is drained, so a context
- * is reported once, and a context with nothing recorded returns the result
- * untouched. Nothing is recorded under `'reject'` or `'mask'`.
  */
 export function reportDenials<TResult extends ExecutionResult>(context: unknown, result: TResult): TResult {
-  if (isWeakKey(context) === false) {
+  if (!isWeakKey(context)) {
     return result;
   }
   const record = recorded.get(context);
