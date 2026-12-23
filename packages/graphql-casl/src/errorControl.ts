@@ -2,10 +2,9 @@
  * The error-control wrapper every guarded field's rule runs in.
  *
  * @remarks
- * This is where `fallbackError`, `allowExternalErrors`, `debug` and `onDeny`
- * take effect: the wrapper tells a denial from a rule failure from a resolver
- * error, and delivers each as the options say. It runs once per field
- * resolution, so it stays synchronous wherever the rule and the resolver are.
+ * It tells a denial, a rule failure and a resolver error apart, and delivers each as `fallbackError`,
+ * `allowExternalErrors`, `debug` and `onDeny` say. It runs once per field resolution, so it stays
+ * synchronous when the rule and the resolver are.
  */
 
 import type { GraphQLResolveInfo } from 'graphql';
@@ -24,12 +23,10 @@ import {
 } from './rules.js';
 
 /**
- * A replacement error for denials that did not name one: an `Error`, a message,
- * or a mapper that receives the original error and the resolver arguments.
+ * A replacement error for denials that did not name one: an `Error`, a message, or a mapper.
  *
  * @remarks
- * The mapper is the form that lets a denial become a `GraphQLError` with a code
- * and extensions, or vary by field.
+ * The mapper receives the original error and the resolver arguments, so the error can vary by field.
  */
 export type FallbackError =
   | Error
@@ -98,21 +95,9 @@ function isPlainRule(rule: Rule): rule is CheckableRule {
  * @returns The wrapped rule, or `rule` itself when no option applies.
  *
  * @remarks
- * Three kinds of failure have to be told apart: a **denial** (the rule did its
- * job), a **rule failure** (the rule itself broke — a `getAbility` that threw),
- * and a **resolver error** (the field was allowed and the resolver failed).
- *
- * A rule built by `rule()` — which is every rule this library produces except
- * `onResult`, `scopeArgs`, `validateArgs` and `wrap` — exposes its decision as a check, and the
- * wrapper asks that directly. A denial is then a *returned* value, not a thrown
- * one, so masking it costs no `Error` construction and no stack capture: on a
- * 100-row list with 5 masked fields that is 500 errors never built. It also
- * keeps a synchronous check synchronous end to end. Anything the check throws
- * is a rule failure; anything the resolver throws is a resolver error.
- *
- * Any other rule is run as middleware, and the three kinds arrive as thrown
- * errors: denials carry a marker from `rule()`, resolver errors are identified
- * by capturing what the wrapped `resolve` threw, and the rest are rule failures.
+ * A rule built by `rule()` is asked through its check, so a denial is a returned value and masking it
+ * builds no `Error`. Any other rule runs as middleware: its denials carry a marker, what the wrapped
+ * `resolve` threw is a resolver error, and anything else is a rule failure.
  */
 export function withErrorControl(rule: Rule, options: ErrorControl, mask: Mask | undefined): Rule {
   const { fallbackError, allowExternalErrors, debug, onDeny, report } = options;
@@ -125,8 +110,8 @@ export function withErrorControl(rule: Rule, options: ErrorControl, mask: Mask |
   }
 
   return async (resolve, parent, args, context, info) => {
-    // Identity, not a flag: the rule may catch and rethrow, and a denial thrown
-    // after a successful resolve must not be mistaken for a resolver error.
+    // Compared by identity: the rule may catch and rethrow, and a denial thrown after a
+    // successful resolve is not a resolver error.
     let resolverError: unknown;
     let threw = false;
     const tracked = async (
@@ -151,15 +136,12 @@ export function withErrorControl(rule: Rule, options: ErrorControl, mask: Mask |
       const isResolverError = threw && error === resolverError;
       const denialKind = isResolverError ? undefined : denialKindOf(error);
 
-      // A rule that broke is not a denial. Surfacing it as one would report a
-      // bug as an authorization decision, so `debug` rethrows it untouched.
+      // A rule that broke is not a denial, so `debug` rethrows its error untouched.
       if (denialKind === undefined && !isResolverError && debug) {
         throw error;
       }
 
-      // Filtering changes how a decision is delivered, not what it says: the
-      // denial keeps its words, `fallbackError` still rewords a generic one,
-      // and only then is it masked and reported.
+      // A filtered denial keeps its words, except that `fallbackError` rewords a generic one.
       if (denialKind !== undefined && onDeny === DenialMode.Filter) {
         const denial =
           fallbackError && denialKind === DenialKind.Default
@@ -168,8 +150,7 @@ export function withErrorControl(rule: Rule, options: ErrorControl, mask: Mask |
         return deliver(denial, mask, report, context, info);
       }
 
-      // Masking replaces a decision the rule made, never a failure it suffered:
-      // a broken rule or a broken resolver still surfaces.
+      // Only a denial is masked; a broken rule or a broken resolver still surfaces.
       if (mask && denialKind !== undefined) {
         return mask();
       }
@@ -192,7 +173,7 @@ export function withErrorControl(rule: Rule, options: ErrorControl, mask: Mask |
 }
 
 /**
- * The check-based wrapper — see {@link withErrorControl}.
+ * Wraps a rule that decides through its check. See {@link withErrorControl}.
  *
  * @param check - The rule's check.
  * @param options - The resolved error-control options.
@@ -217,7 +198,7 @@ function withCheckedErrorControl(check: Check, options: ErrorControl, mask: Mask
     });
   }
 
-  /** A rule failure: rethrown untouched under `debug`, else `fallbackError`. */
+  /** Delivers a rule failure: rethrown untouched under `debug`, else replaced by `fallbackError`. */
   function failed(
     error: unknown,
     parent: unknown,
@@ -231,7 +212,7 @@ function withCheckedErrorControl(check: Check, options: ErrorControl, mask: Mask
     return replaced(fallbackError, error, parent, args, context, info);
   }
 
-  /** The field was allowed: run the resolver, replacing its errors if asked. */
+  /** Runs the resolver of an allowed field, replacing its errors if asked. */
   function allowed(
     resolve: Parameters<Rule>[0],
     parent: unknown,
@@ -253,7 +234,7 @@ function withCheckedErrorControl(check: Check, options: ErrorControl, mask: Mask
       : result;
   }
 
-  /** The check answered: mask or reject a denial, or run the resolver. */
+  /** Delivers the check's answer: masks or rejects a denial, or runs the resolver. */
   function settle(
     result: RuleResult,
     resolve: Parameters<Rule>[0],
@@ -265,7 +246,7 @@ function withCheckedErrorControl(check: Check, options: ErrorControl, mask: Mask
     if (passes(result)) {
       return allowed(resolve, parent, args, context, info);
     }
-    // Masking replaces a decision the rule made, whatever words it chose.
+    // Every denial is masked, whatever words it chose.
     if (mask && onDeny === DenialMode.Mask) {
       return mask();
     }
@@ -300,8 +281,7 @@ function withCheckedErrorControl(check: Check, options: ErrorControl, mask: Mask
         (error) => failed(error, parent, args, context, info),
       );
     }
-    // Synchronous end to end when the check and the resolver both are; see
-    // `Rule` on why that is within contract.
+    // Synchronous when the check and the resolver both are, as `Rule` allows.
     return settle(answer, resolve, parent, args, context, info) as Promise<unknown>;
   };
 }
