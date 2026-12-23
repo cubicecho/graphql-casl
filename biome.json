@@ -5,7 +5,6 @@
     "clientKind": "git",
     "useIgnoreFile": true
   },
-  "plugins": ["./no-negation.grit"],
   "files": {
     "ignoreUnknown": true,
     "includes": ["**", "!**/dist", "!**/node_modules"]
