@@ -890,3 +890,24 @@ describe('createCan — callbacks that answer with undefined', () => {
     await expect(guard(resolve, null, {}, {}, resultInfo)).rejects.toThrow('Forbidden');
   });
 });
+
+describe('createCan.fields — CASL reason plumbing', () => {
+  it('uses the reason of the rule on that field', async () => {
+    const canUser = createCan<TestContext, ExampleSubjectMap>(
+      async () => {
+        const { can, cannot, build } = createGraphQLAbility<ExampleSubjectMap>();
+        can(Actions.read, 'Note');
+        cannot(Actions.read, 'Note', ['userId']).because('the owner is private');
+        return build();
+      },
+      () => true,
+      typed,
+    );
+    const guard = canUser.fields(Actions.read, 'Note');
+    const userIdInfo = { ...resultInfo, fieldName: 'userId' } as GraphQLResolveInfo;
+
+    await expect(guard(vi.fn(), { id: 'n1', userId: 'u1' }, {}, {}, userIdInfo)).rejects.toThrow(
+      'the owner is private',
+    );
+  });
+});

@@ -46,7 +46,7 @@ Not ledger items in themselves; the `R` items below say which of these they impl
 | R5 | Refactor [reuse] | Replaces about eight written-out "run now if ready, else when the promise settles" branches with one helper. Done at the three sites that need no per-call closure (`or`, `not`, `createCan`); the other five stay inline. | M2 | T2 | done |
 | R6 | Refactor [reuse] | Gives the argument-scoping mark one read function and one write function, removing four casts. | M3 | — | done |
 | R7 | Refactor [simplify] | Adds a denial constructor that always returns an error, removing three unreachable fallbacks and two casts, and names the two denial messages. | M4 | — | done |
-| R8 | Refactor [reuse] | Makes the per-field ability check reuse the same verdict function as the main check instead of a second inline copy. | Two copies that must stay in step | — | open |
+| R8 | Refactor [reuse] | Makes the per-field ability check reuse the same verdict function as the main check instead of a second inline copy. | Two copies that must stay in step | — | done |
 | R9 | Refactor [consistency] | Derives the leaf-operator type from one list instead of a hand-synced type and set, and shares the group-operator list between the two condition walkers. | A new operator added in one place only | — | open |
 | R10 | Refactor [simplify] | Replaces the one constructor parameter property with an ordinary field, so the code is erasable-syntax clean. | Lets the compiler flag be turned on (R16) | — | done |
 | R11 | Refactor [readability] | Rewrites the three nested ternaries as named branches or a lookup table. | Readability | — | open |

@@ -59,6 +59,7 @@ export interface CreateCanOptions {
  * @param ability - The ability that decided.
  * @param action - The action checked.
  * @param subject - The subject checked.
+ * @param [field] - The field checked, for a field-level check.
  * @returns The reason, or `undefined` when the rule gave none.
  *
  * @remarks
@@ -68,19 +69,32 @@ export interface CreateCanOptions {
  * caller the schema's type names. Reading the rule directly takes the reason
  * without the disclosure.
  */
-function reasonFor(ability: AbilityLike, action: Action, subject: unknown): string | undefined {
+function reasonFor(ability: AbilityLike, action: Action, subject: unknown, field?: string): string | undefined {
   const { relevantRuleFor } = ability as AbilityLike & ReasonIntrospection;
   if (typeof relevantRuleFor !== 'function') {
     return undefined;
   }
-  const reason = relevantRuleFor.call(ability, action, subject)?.reason;
+  const reason = relevantRuleFor.call(ability, action, subject, field)?.reason;
   return typeof reason === 'string' && reason.length > 0 ? reason : undefined;
 }
 
 /** The subset of CASL's `PureAbility` that {@link reasonFor} reads. Optional for the same reason. */
 type ReasonIntrospection = {
-  relevantRuleFor?: (action: Action, subject: unknown) => { reason?: unknown } | undefined;
+  relevantRuleFor?: (action: Action, subject: unknown, field?: string) => { reason?: unknown } | undefined;
 };
+
+/**
+ * The ability's verdict on a subject, with its `because(...)` reason on denial.
+ *
+ * @param ability - The ability to ask.
+ * @param action - The action to check.
+ * @param subject - A tagged subject instance, or a bare subject name.
+ * @param [field] - The field to check, for a field-level check.
+ * @returns `true`, the denying rule's reason, or `false` when it gave none.
+ */
+function verdictOf(ability: AbilityLike, action: Action, subject: unknown, field?: string): RuleResult {
+  return ability.can(action, subject, field) ? true : (reasonFor(ability, action, subject, field) ?? false);
+}
 
 /**
  * The subset of CASL's `PureAbility` used to detect the conditioned-subject
@@ -518,18 +532,6 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
     // Warn at most once per rule instead of once per field resolution.
     let warned = false;
 
-    /** The verdict on a subject instance, with a `because(...)` reason on denial. */
-    function verdict(ability: AbilityLike, instance: unknown): RuleResult {
-      // `instance` is an opaque subject value or name here; the ability's `can`
-      // is narrowly overloaded, so check through the loose AbilityLike shape.
-      if (ability.can(action, instance)) {
-        return true;
-      }
-      // A `cannot(...).because('...')` reason is the rule author's own words
-      // for this denial; prefer it over the generic message.
-      return reasonFor(ability, action, instance) ?? false;
-    }
-
     // A bare-subject check is a function of the ability's rules alone — no
     // parent, no args — so its answer is memoized per rules array. That
     // covers the footgun detection too, which is the expensive half: it walks
@@ -556,7 +558,7 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
           console.warn(unconditionedMessage(action, subject));
         }
       }
-      result ??= verdict(ability, subject);
+      result ??= verdictOf(ability, action, subject);
       if (key) {
         bareVerdicts.set(key, result);
       }
@@ -566,7 +568,7 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
     const decide =
       getSubjectData && buildSubject
         ? (ability: AbilityLike, parent: unknown, args: unknown) =>
-            verdict(ability, buildSubject(subject, getSubjectData(args as TArgs, parent as TParent)))
+            verdictOf(ability, action, buildSubject(subject, getSubjectData(args as TArgs, parent as TParent)))
         : bareVerdict;
 
     // A pre-execution check reaches its verdict without the resolver, so this is
@@ -611,10 +613,7 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
                 )
               : subject;
 
-          if (ability.can(action, instance, info.fieldName)) {
-            return true;
-          }
-          return reasonFor(ability, action, instance) ?? false;
+          return verdictOf(ability, action, instance, info.fieldName);
         }),
       { name: `can(${action}, ${subject}, <field>)` },
     );
@@ -655,11 +654,11 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
         const data = getSubjectData
           ? getSubjectData(record as TResult, parent as TParent)
           : (record as Partial<TSubjectMap[K]>);
-        const instance = tag(subject, data);
-        if (!ability.can(action, instance)) {
+        const verdict = verdictOf(ability, action, tag(subject, data));
+        if (verdict !== true) {
           // Marked as a denial so the error-control and masking options in
           // `applyPermissions` can tell it apart from a rule that broke.
-          throw denialOf(reasonFor(ability, action, instance) ?? false);
+          throw denialOf(verdict);
         }
       }
       return result;
