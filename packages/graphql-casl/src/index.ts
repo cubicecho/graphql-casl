@@ -1,29 +1,11 @@
 /**
- * graphql-casl — generic CASL permissions middleware for GraphQL resolvers.
+ * Generic CASL permissions middleware for GraphQL resolvers.
  *
  * @remarks
- * Everything here is schema-agnostic: pass your own generated `Resolvers` /
- * `ResolversTypes` to the type helpers and you get a fully-derived subject
- * union without any manual type listing. The runtime helpers (`createCan`,
- * `createTyped`, `subjectsOf`, `accept`, `deny`) are bound to your app's
- * context shape and ability builder at call time.
- *
- * Abilities are statically typed: derive a {@link GraphQLAbility} from your
- * `SubjectMap` and build it with {@link createGraphQLAbility} (or rehydrate
- * stored rules with {@link buildGraphQLAbility}). Conditions use CASL's standard
- * mongo-query operators (`$eq`/`$in`/`$gt`/…); subjects are detected via `__typename`.
- *
- * Modules:
- * - `schemaTypes` — type helpers derived from generated `Resolvers`/`ResolversTypes`
- * - `rules` — the `graphql-middleware` rule layer (`Rule`, `PermissionsMap`, `accept`, `deny`)
- * - `applyPermissions` — validates a map against the schema and applies it
- * - `validateArgs` — argument validation as a rule, via any Standard Schema validator
- * - `validateGraphQLRules` — validates stored ability rules against the schema
- * - `ability` — CASL `Action` / `Actions` / `AbilityLike`
- * - `graphqlAbility` — the schema-typed `GraphQLAbility` / `createGraphQLAbility` / `buildGraphQLAbility`
- * - `subjects` — `subjectsOf` / `createTyped` (and deprecated `createSubjects`)
- * - `createCan` — the factory tying abilities to rules
- * - `grants` — granted scopes: `grants` / `granted`, a parent's decision reused by its fields
+ * Everything here is schema-agnostic. Derive a {@link SubjectMap} from your generated `Resolvers` and
+ * `ResolversTypes`, build abilities with {@link createGraphQLAbility}, bind them into rules with
+ * {@link createCan}, and enforce a {@link PermissionsMap} with {@link applyPermissions}. Subjects are
+ * detected by `__typename`.
  *
  * @packageDocumentation
  */
