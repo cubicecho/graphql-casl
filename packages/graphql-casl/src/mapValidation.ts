@@ -25,6 +25,7 @@ import { describeKind, PermissionsError } from './permissionsError.js';
 import {
   fieldRuleOf,
   isRule,
+  ownEntry,
   possibleTypesOf,
   type RawPermissions,
   type Supertypes,
@@ -64,7 +65,7 @@ function listed(names: readonly string[]): string {
 function sourcesOf(permissions: RawPermissions, abstracts: readonly string[], key: string): string[] {
   const byRule = new Map<Rule, string>();
   for (const name of abstracts) {
-    const rule = fieldRuleOf(permissions[name], key);
+    const rule = fieldRuleOf(ownEntry(permissions, name), key);
     if (rule && byRule.has(rule) === false) {
       byRule.set(rule, name);
     }
@@ -95,7 +96,7 @@ function ambiguityProblems(schema: GraphQLSchema, permissions: RawPermissions, s
       continue;
     }
     const type = schema.getType(typeName) as GraphQLObjectType;
-    const own = permissions[typeName];
+    const own = ownEntry(permissions, typeName);
     const ownWild = fieldRuleOf(own, WILDCARD) !== undefined;
     let wildSources: string[] | undefined;
     const unsettled: string[] = [];
@@ -279,7 +280,7 @@ function wildcardEntryProblems(entry: Entry, guardableFields: ReadonlyMap<string
       problems.push(problem);
     }
   }
-  const catchAll = catchAllProblem(entry[WILDCARD]);
+  const catchAll = catchAllProblem(ownEntry(entry, WILDCARD));
   if (catchAll) {
     problems.push(catchAll);
   }

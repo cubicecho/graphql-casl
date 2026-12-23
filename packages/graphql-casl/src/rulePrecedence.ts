@@ -32,6 +32,20 @@ export function isRule(value: unknown): value is Rule {
 }
 
 /**
+ * Reads a map entry the consumer wrote, never one inherited from `Object.prototype`.
+ * A type or field may be named `constructor` or `toString`.
+ *
+ * @typeParam T - The entry type.
+ * @param entries - The permissions map, or one type's entry in it.
+ * @param key - The type name, the field name, or the wildcard.
+ * @returns The entry, or `undefined` when the map has none.
+ */
+export function ownEntry<T>(entries: Readonly<Record<string, T>>, key: string): T | undefined {
+  // biome-ignore lint/suspicious/noPrototypeBuiltins: the compile target, ES2020, has no Object.hasOwn
+  return Object.prototype.hasOwnProperty.call(entries, key) ? entries[key] : undefined;
+}
+
+/**
  * The object types an abstract type stands for: an interface's implementors
  * (through interfaces that implement it, too) or a union's members. These are
  * the types an entry keyed on the abstract type actually guards, since
@@ -112,7 +126,7 @@ export function fieldRuleOf(
   if (isRule(entry)) {
     return fieldName === WILDCARD ? entry : undefined;
   }
-  const rule = entry[fieldName];
+  const rule = ownEntry(entry, fieldName);
   return isRule(rule) ? rule : undefined;
 }
 
@@ -135,7 +149,7 @@ function inheritedRuleOf(
     return undefined;
   }
   for (const name of abstracts) {
-    const rule = fieldRuleOf(permissions[name], fieldName);
+    const rule = fieldRuleOf(ownEntry(permissions, name), fieldName);
     if (rule) {
       return rule;
     }
@@ -165,9 +179,9 @@ export function ruleForField(
   supertypes: Supertypes,
   fallbackRule: Rule | undefined,
 ): Rule | undefined {
-  const named = permissions[typeName];
+  const named = ownEntry(permissions, typeName);
   const abstracts = supertypes.get(typeName);
-  const wild = permissions[WILDCARD];
+  const wild = ownEntry(permissions, WILDCARD);
   return (
     fieldRuleOf(named, fieldName) ??
     inheritedRuleOf(permissions, abstracts, fieldName) ??
