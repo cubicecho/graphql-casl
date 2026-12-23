@@ -36,7 +36,9 @@ is fixed so a trap can no longer happen, remove its entry.
 
 - **Symptom:** a check that settles to `false` allows the field, or a rule on the resolved value returns a row
   it should deny.
-- **Cause:** GraphQL awaits anything with a `then` method, functions included. A test that starts with
-  `typeof value === 'object'` takes a callable promise for a plain value, and a function is truthy.
-- **Avoid it by:** accepting both objects and functions when testing for a promise.
-- **Where:** `packages/graphql-casl/src/rules.ts::isThenable`
+- **Cause:** GraphQL awaits anything with a `then` method, functions included, and reads a function with
+  `Symbol.asyncIterator` as a stream. A test that starts with `typeof value === 'object'` takes either for a
+  plain value, and a function is truthy.
+- **Avoid it by:** testing with `isThenable` or `isStream`, never by hand.
+- **Where:** `packages/graphql-casl/src/rules.ts::isThenable`,
+  `packages/graphql-casl/src/resolvedValue.ts::isStream`
