@@ -757,3 +757,54 @@ describe('wrap — a rule that calls resolve() bare', () => {
     expect(resolve).toHaveBeenCalledExactlyOnceWith({ owner: 'bob' }, { as: 'bob' }, {}, info);
   });
 });
+
+describe('rule caching — values with no JSON form', () => {
+  class Upload {
+    constructor(name: string) {
+      this.name = name;
+    }
+    readonly name: string;
+  }
+
+  it.each([
+    { kind: 'a Set', first: new Set(['ok']), second: new Set(['bad']) },
+    { kind: 'a Map', first: new Map([['a', 1]]), second: new Map([['a', 2]]) },
+    { kind: 'a class instance', first: new Upload('a.png'), second: new Upload('b.png') },
+    { kind: 'a function', first: () => 1, second: () => 2 },
+    { kind: 'a symbol', first: Symbol('a'), second: Symbol('b') },
+    { kind: 'a non-finite number', first: Number.NaN, second: Number.POSITIVE_INFINITY },
+  ])('never shares an answer between two arguments that hold $kind', async ({ first, second }) => {
+    const seen: unknown[] = [];
+    const guard = rule(
+      (_parent, args) => {
+        seen.push((args as { where: { value: unknown } }).where.value);
+        return true;
+      },
+      { cache: 'strict' },
+    );
+    const context = {};
+
+    await guard(vi.fn(), null, { where: { value: first } }, context, info);
+    await guard(vi.fn(), null, { where: { value: second } }, context, info);
+
+    expect(seen).toEqual([first, second]);
+  });
+
+  it('still caches a value that names its own JSON form', async () => {
+    let calls = 0;
+    const guard = rule(
+      () => {
+        calls++;
+        return true;
+      },
+      { cache: 'strict' },
+    );
+    const context = {};
+
+    await guard(vi.fn(), null, { since: new Date(0) }, context, info);
+    await guard(vi.fn(), null, { since: new Date(0) }, context, info);
+    await guard(vi.fn(), null, { since: new Date(1) }, context, info);
+
+    expect(calls).toBe(2);
+  });
+});

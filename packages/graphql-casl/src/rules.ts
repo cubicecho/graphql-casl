@@ -289,48 +289,72 @@ export function whenSettled<T, R>(value: T | PromiseLike<T>, onValue: (value: T)
 }
 
 /**
+ * Whether two different values always differ in JSON.
+ *
+ * @param value - One value `JSON.stringify` visits, after its own `toJSON`.
+ * @returns `false` for a value JSON drops or flattens, such as a `Set`, a class instance or `NaN`.
+ */
+function hasJsonForm(value: unknown): boolean {
+  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+    const prototype = Object.getPrototypeOf(value);
+    return prototype === null || prototype === Object.prototype;
+  }
+  const isPrimitive = typeof value === 'string' || typeof value === 'boolean';
+  return value === null || isPrimitive || Number.isFinite(value) || Array.isArray(value);
+}
+
+/**
+ * Rewrites one value for a cache key: an object's keys are sorted.
+ *
+ * @param _key - Unused.
+ * @param value - The value `JSON.stringify` visits.
+ * @returns The value to serialize.
+ * @throws If the value has no JSON form of its own.
+ */
+function keyReplacer(_key: string, value: unknown): unknown {
+  if (!hasJsonForm(value)) {
+    throw new TypeError('value has no JSON form');
+  }
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    return value;
+  }
+  return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
+/**
  * A stable key for a field's arguments, or `undefined` if none can be made.
  *
  * @param args - The field's arguments.
- * @returns The key.
+ * @returns The key; the same for two orderings of the same arguments.
  *
  * @remarks
- * Arguments are GraphQL input values, so they are JSON-safe. Keys are sorted
- * because argument order is not guaranteed to be stable across executions, and
- * two orderings of the same arguments must share a cache entry. A field with no
- * arguments — most fields of most object types — is the common case, and the
- * `JSON.stringify` round trip is skipped for it.
- *
- * A value `JSON.stringify` rejects (a `BigInt` scalar, a cyclic custom scalar)
- * yields no key rather than an exception: the rule then runs uncached for that
- * call, which is correct and costs only the caching.
+ * Arguments that hold a value with no JSON form (a `BigInt`, a cycle, a `Set`, an upload) yield no key,
+ * and the rule runs uncached for that call.
  */
 function argsKey(args: unknown): string | undefined {
   if (args === null || args === undefined) {
     return '';
   }
-  if (typeof args !== 'object') {
-    return String(args);
-  }
-  if (Array.isArray(args) === false) {
-    let empty = true;
-    for (const _ in args) {
-      empty = false;
-      break;
-    }
-    if (empty) {
-      return '';
-    }
-  }
   try {
-    return JSON.stringify(args, (_key, value) =>
-      value === null || typeof value !== 'object' || Array.isArray(value)
-        ? value
-        : Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))),
-    );
+    // Most fields take no arguments, so the empty object skips the round trip.
+    const isEmpty = hasJsonForm(args) && typeof args === 'object' && !Array.isArray(args) && !hasKeys(args);
+    return isEmpty ? '' : JSON.stringify(args, keyReplacer);
   } catch {
     return undefined;
   }
+}
+
+/**
+ * Whether an object has any enumerable key, without listing them.
+ *
+ * @param value - The object to test.
+ * @returns `true` at the first key.
+ */
+function hasKeys(value: object): boolean {
+  for (const _ in value) {
+    return true;
+  }
+  return false;
 }
 
 /**
