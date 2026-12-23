@@ -1,9 +1,4 @@
-/**
- * Subject helpers: bind a subject-name namespace and a `typed()` tagger to a
- * specific {@link SubjectMap}. No external dependencies.
- *
- * @see {@link SubjectMap} from `./schemaTypes.js` for deriving `TMap`.
- */
+/** Subject helpers: a subject-name namespace and a `typed()` tagger, bound to one {@link SubjectMap}. */
 
 /**
  * A subject-name namespace: every key of `TMap` mapped to its own name as a
@@ -14,28 +9,15 @@
 export type Subjects<TMap> = { readonly [K in string & keyof TMap]: K };
 
 /**
- * Returns a {@link Subjects} namespace for `TMap` — autocompleted, typo-proof
- * subject names, with nothing to declare.
+ * Returns a {@link Subjects} namespace for `TMap`: autocompleted, typo-proof subject names.
  *
  * @typeParam TMap - The subject map, e.g. `SubjectMap<Resolvers, ResolversTypes>`.
  * @returns A namespace mapping each subject name to itself.
  *
  * @remarks
- * The names live entirely in `TMap`, so there is no list to keep in step with
- * the schema: adding a type to the schema makes `Subject.NewType` available on
- * the next codegen run, and removing one turns every reference into a compile
- * error. Bound to a map exactly like {@link createTyped}.
- *
- * Note that `Subject` is a convenience, not a requirement — every API that takes
- * a subject name accepts the bare string literal and checks it just as strictly,
- * so `can('read', 'User')` is equivalent to `can('read', Subject.User)`. Reach
- * for this when you want the autocomplete and the rename/find-references anchor.
- *
- * The returned object is a `Proxy` that answers every property with its own
- * name, so it cannot be enumerated: `Object.keys(Subject)` is `[]`, spreading it
- * yields `{}`, and `JSON.stringify` gives `"{}"`. Property access is the only
- * supported operation. Symbol properties read as `undefined` so the object still
- * behaves normally when inspected, awaited, or coerced.
+ * Every API that takes a subject name also accepts the bare string literal and checks it as strictly. The
+ * object is a `Proxy` that answers every property with its own name, so it cannot be enumerated, spread or
+ * serialized.
  *
  * @example
  * ```ts
@@ -47,28 +29,21 @@ export type Subjects<TMap> = { readonly [K in string & keyof TMap]: K };
  */
 export function subjectsOf<TMap extends Record<string, object>>(): Subjects<TMap> {
   return new Proxy(Object.create(null), {
-    // Every string key answers with itself; the type parameter is what restricts
-    // which keys are reachable, so there is nothing to look up.
+    // Every string key answers with itself; the type parameter restricts which are reachable.
     get: (_target, property) => (typeof property === 'symbol' ? undefined : property),
   }) as Subjects<TMap>;
 }
 
 /**
- * Returns a helper that validates a subject-name const object against the keys
- * of `TMap`.
+ * Returns a helper that checks a subject-name const object against the keys of `TMap`.
  *
  * @typeParam TMap - The subject map, e.g. `SubjectMap<Resolvers, ResolversTypes>`.
  * @returns A function that returns the object it is given.
- * @deprecated Use {@link subjectsOf}, which needs no object and stays in step
- * with the schema on its own. This restates names `TMap` already carries, so
- * every type added to the schema has to be listed here too — interfaces and
- * unions included — before anything compiles again. It keeps working and is not
- * scheduled for removal.
+ * @deprecated Use {@link subjectsOf}, which needs no object to keep in step with the schema.
  *
  * @remarks
- * The object's keys must exactly cover the derived domain type names — TypeScript
- * errors if any are missing or misspelled. Values equal keys so each entry can be
- * used directly in CASL calls.
+ * The object's keys must cover the derived type names exactly, interfaces and unions included. It is not
+ * scheduled for removal.
  *
  * @example
  * ```ts
@@ -92,10 +67,8 @@ export function createSubjects<TMap extends Record<string, object>>() {
  * @returns The `typed` helper.
  *
  * @remarks
- * Call once at the app level to tag plain objects with a required `__typename`
- * so CASL can classify them — both at runtime (`detectSubjectType`) and at the
- * type level, where the narrowed `__typename` makes the object satisfy a typed
- * `GraphQLAbility`'s `can`/`cannot` subject parameter.
+ * It tags a plain object with the `__typename` CASL classifies it by, at runtime and in the types. Call it
+ * once at the app level.
  *
  * @example
  * ```ts
@@ -105,8 +78,7 @@ export function createSubjects<TMap extends Record<string, object>>() {
  */
 export function createTyped<TMap extends Record<string, object>>() {
   return function typed<K extends string & keyof TMap>(type: K, attrs: Partial<TMap[K]>): TMap[K] & { __typename: K } {
-    // Spread attrs first so the `__typename` tag always wins — an attrs object
-    // that carries its own `__typename` must not be able to mis-tag the subject.
+    // The tag comes last, so an `attrs` with its own `__typename` cannot mis-tag the subject.
     return { ...attrs, __typename: type } as unknown as TMap[K] & { __typename: K };
   };
 }
