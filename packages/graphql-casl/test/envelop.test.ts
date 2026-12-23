@@ -5,10 +5,12 @@ import { describe, expect, it } from 'vitest';
 import { useGraphQLCasl } from '../src/envelop.js';
 import {
   Actions,
+  type AnyResolvers,
   accept,
   createCan,
   createGraphQLAbility,
   createTyped,
+  type DenialMode,
   deny,
   PermissionsError,
   type PermissionsMap,
@@ -306,5 +308,65 @@ describe('useGraphQLCasl — a rule that calls resolve() bare', () => {
 
     expect(result.errors).toBeUndefined();
     expect(result.data?.note).toEqual({ id: 'n1' });
+  });
+});
+
+describe('useGraphQLCasl — subscriptions', () => {
+  const schema = makeExecutableSchema({
+    typeDefs: /* GraphQL */ `
+      type Note {
+        id: ID!
+        tags: [String!]!
+      }
+      type Query {
+        ok: Boolean
+      }
+      type Subscription {
+        noteChanged: Note
+      }
+    `,
+    resolvers: {
+      Subscription: {
+        noteChanged: {
+          subscribe: async function* () {
+            yield { noteChanged: { id: 'n1', tags: ['a'] } };
+            yield { noteChanged: { id: 'n2', tags: ['b'] } };
+          },
+        },
+      },
+    },
+  });
+
+  /** Collects every event of one subscription to `noteChanged`. */
+  async function eventsUnder(onDeny: DenialMode) {
+    const testkit = createTestkit(
+      [useGraphQLCasl<AnyResolvers>({ permissions: { Note: { tags: deny } }, onDeny })],
+      schema,
+    );
+    const stream = await testkit.execute('subscription { noteChanged { id tags } }', {}, {});
+    const events: ExecutionResult[] = [];
+    for await (const event of stream as AsyncIterable<ExecutionResult>) {
+      events.push(event);
+    }
+    return events;
+  }
+
+  it('reports the filtered denials of each event in that event', async () => {
+    const events = await eventsUnder('filter');
+
+    expect(events.map((event) => event.data)).toEqual([
+      { noteChanged: { id: 'n1', tags: [] } },
+      { noteChanged: { id: 'n2', tags: [] } },
+    ]);
+    expect(events.map((event) => event.errors?.map((error) => error.path))).toEqual([
+      [['noteChanged', 'tags']],
+      [['noteChanged', 'tags']],
+    ]);
+  });
+
+  it('says nothing about a masked denial', async () => {
+    const events = await eventsUnder('mask');
+
+    expect(events.map((event) => event.errors)).toEqual([undefined, undefined]);
   });
 });

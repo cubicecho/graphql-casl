@@ -33,12 +33,17 @@ do under `applyPermissions` — the plugin calls `resolvePermissions` rather tha
 reimplementing any of it. Beyond that:
 
 - **Filtered denials are reported for you.** Under `onDeny: 'filter'` the plugin
-  merges each request's held denials into the result as execution finishes, so
-  there is no `reportDenials` call to wire.
+  merges each request's held denials into the result as execution finishes, and a
+  subscription's into the event they belong to, so there is no `reportDenials`
+  call to wire.
 - **`strict` and `disabled` work here too.** `strict: true` defaults the plugin
   to `'filter'`, report hook included; `disabled: true` validates the map and
   wraps nothing.
-
+- **A subscription is refused per event, not at `subscribe`.** The plugin guards a
+  field's `resolve` and never its `subscribe`, so a denied caller still starts the
+  source stream and each event is refused instead. `applyPermissions` guards
+  `subscribe` when the field has no `resolve` of its own. Check the caller inside
+  `subscribe` as well when opening the stream costs or reveals anything.
 - **The map is validated when the schema arrives**, not on the first query that
   touches the offending field, so a map naming a type or field the schema does
   not have throws a `PermissionsError` while the server is being built. A schema
@@ -55,5 +60,6 @@ reimplementing any of it. Beyond that:
 | Needs a schema you can replace | yes | no |
 | Works outside envelop | yes | no |
 | Dynamic / swapped schemas | re-wrap yourself | handled |
+| Subscription field with no `resolve` | refused at `subscribe` | refused on each event |
 
 Use one or the other, not both — two layers would run every rule twice.

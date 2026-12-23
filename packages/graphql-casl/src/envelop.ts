@@ -13,7 +13,9 @@
  * The permission logic itself is not reimplemented here: the plugin calls
  * {@link resolvePermissions}, so wildcard precedence, `fallbackRule` coverage,
  * error control, filtering and map validation behave exactly as they do under
- * `applyPermissions`. One thing it can do that `applyPermissions` cannot: under
+ * `applyPermissions`. The exception is a subscription field: the plugin guards
+ * its `resolve`, never its `subscribe`, so a denied caller still starts the
+ * source stream and is refused on each event. One thing it can do that `applyPermissions` cannot: under
  * `onDeny: 'filter'` it sees the finished result, so the denials a field could
  * not carry itself are reported without any call to {@link reportDenials}.
  *
@@ -35,7 +37,11 @@
  * @packageDocumentation
  */
 
-import { handleStreamOrSingleExecutionResult, type Plugin } from '@envelop/core';
+import {
+  handleStreamOrSingleExecutionResult,
+  type OnExecuteDoneHookResultOnNextHookPayload,
+  type Plugin,
+} from '@envelop/core';
 import { useOnResolve } from '@envelop/on-resolve';
 import type { GraphQLField, GraphQLSchema } from 'graphql';
 import {
@@ -116,6 +122,14 @@ export function useGraphQLCasl<
     return getOrCreate(resolvers, schema, () => resolvePermissions<TResolvers>(schema, permissions, permissionOptions));
   }
 
+  /** Merges the denials held for a request into one result: a response, or one event of a stream. */
+  function reportInto({ args, result, setResult }: OnExecuteDoneHookResultOnNextHookPayload<TContext>): void {
+    const reported = reportDenials(args.contextValue, result);
+    if (reported !== result) {
+      setResult(reported);
+    }
+  }
+
   const plugin: Plugin<TContext> = {
     onPluginInit({ addPlugin }) {
       if (enforcing === false) {
@@ -170,14 +184,11 @@ export function useGraphQLCasl<
   // never offers `applyPermissions`, and the reason `reportDenials` is public.
   if (filtering && enforcing) {
     plugin.onExecute = () => ({
-      onExecuteDone(payload) {
-        return handleStreamOrSingleExecutionResult(payload, ({ args, result, setResult }) => {
-          const reported = reportDenials(args.contextValue, result);
-          if (reported !== result) {
-            setResult(reported);
-          }
-        });
-      },
+      onExecuteDone: (payload) => handleStreamOrSingleExecutionResult(payload, reportInto),
+    });
+    // A subscription's events are executed without `onExecute`.
+    plugin.onSubscribe = () => ({
+      onSubscribeResult: (payload) => handleStreamOrSingleExecutionResult(payload, reportInto),
     });
   }
 
