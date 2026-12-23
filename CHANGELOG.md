@@ -1,3 +1,20 @@
+## [1.12.1](https://github.com/cubicecho/graphql-casl/compare/v1.12.0...v1.12.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* await a promise that is itself a function ([fef1871](https://github.com/cubicecho/graphql-casl/commit/fef1871fe298f8aaad349929e6a2da8779c54793))
+* check every record onResult returns, whatever holds the list ([6bac6e6](https://github.com/cubicecho/graphql-casl/commit/6bac6e6bc8d0018ec8e0f6b83a3bcca2f2efedce))
+* **codegen:** keep the default of an option set to undefined ([5c2fdb1](https://github.com/cubicecho/graphql-casl/commit/5c2fdb16b98aa46673489418554369831b7977d0))
+* **codegen:** require a runtime that exports subjectsOf ([28109d9](https://github.com/cubicecho/graphql-casl/commit/28109d9e6000b55edf839cb27c9ad2cf2241e205))
+* deny when isAuthenticated or the ability answers undefined ([e2ec70d](https://github.com/cubicecho/graphql-casl/commit/e2ec70d5fbee7e817c94d8e6d1c0bb267c36748d))
+* give a bare resolve() the arguments of the current call ([2b06170](https://github.com/cubicecho/graphql-casl/commit/2b0617027b2892d4a4e1a3f2f3e552631ef7bb3a))
+* give the reason of the rule that denied the field ([882d91e](https://github.com/cubicecho/graphql-casl/commit/882d91e1cc71c8990fc01c22d681eeb0021a3a10))
+* never share a cached verdict between arguments JSON cannot tell apart ([16dbf3d](https://github.com/cubicecho/graphql-casl/commit/16dbf3dc0175e3b98e001010bbcc6828ade6b9b8))
+* read only the permissions map's own entries ([098fc79](https://github.com/cubicecho/graphql-casl/commit/098fc791362fb9a9820588829e6a2aee67f4600a))
+* report filtered denials on each subscription event under envelop ([6385400](https://github.com/cubicecho/graphql-casl/commit/6385400a2d15dd83c2521d4c9dd31615f0e04828))
+* scope a rule with empty conditions, and any class-based adapter ([1a91c0d](https://github.com/cubicecho/graphql-casl/commit/1a91c0d9089f66384a6054d93038c785b310cda1))
+
 # [1.12.0](https://github.com/cubicecho/graphql-casl/compare/v1.11.0...v1.12.0) (2026-11-30)
 
 
