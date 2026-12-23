@@ -45,3 +45,15 @@ for the area you are about to change. When the code is fixed so a trap can no lo
 - **Avoid it by:** adding any new dependency that imports `graphql` to `server.deps.inline` in the package's
   `vitest.config.ts`, beside the ones already there.
 - **Where:** `packages/graphql-casl/vitest.config.ts`, `packages/graphql-casl-codegen/vitest.config.ts`
+
+## A regenerated site lockfile installs here and fails in the Pages workflow
+
+- **Symptom:** `npm ci` in `site/` passes locally, then fails in `.github/workflows/pages.yml` with
+  `EBADPLATFORM` for `fsevents`, or `ECONNREFUSED` for a registry the runner can't reach.
+- **Cause:** npm writes the configured registry's host into every `resolved` URL, and npm 11 has written
+  `fsevents` as `extraneous` instead of `optional`, which the workflow's older npm refuses on Linux. No pull
+  request check installs `site/`.
+- **Avoid it by:** regenerating the lockfile with the workflow's Node version and
+  `--registry=https://registry.npmjs.org`, then checking that every `resolved` URL is on that host and nothing
+  is `extraneous`.
+- **Where:** `site/package-lock.json`, `.github/workflows/pages.yml`

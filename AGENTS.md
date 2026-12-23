@@ -61,7 +61,8 @@ dependencies. One repo-wide version, released by semantic-release at the root.
 - [Decisions](_agents/decisions/): why things are the way they are.
 - [Conventions](_agents/conventions.md): where this project differs from the shared coding standards, which
   library does each job, and house rules. These override the shared standards.
-- [Traps](_agents/traps.md): read before changing rules, argument scoping or the test setup.
+- [Traps](_agents/traps.md): read before changing rules, argument scoping, the test setup or the site's
+  lockfile.
 
 ## Pointers
 
