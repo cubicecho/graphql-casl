@@ -13,21 +13,14 @@ Two analysis-only workstreams, recorded but not scheduled:
 - **[`_agents/shield-parity.todo.txt`](../../_agents/shield-parity.todo.txt)** —
   what `graphql-shield` has that this does not (combinators, `fallbackRule`,
   wildcards, rule caching, fragments, error control), verified against shield's
-  source. Includes a recorded design decision for the combinator work: an
-  additive `CheckableRule` rather than redefining `Rule` as a predicate.
+  source. The combinator design it led to is recorded in
+  [`_agents/decisions/0006`](../../_agents/decisions/0006-combinators-take-an-additive-checkablerule.md).
 
 - **[`_agents/ecosystem-parity.todo.txt`](../../_agents/ecosystem-parity.todo.txt)** —
   ideas from `graphql-authz`, Pothos `scope-auth` and `@envelop/generic-auth`,
   plus CASL capabilities this library does not yet use. Several rank above
   shield parity, most notably **post-execution rules** (authorize the resolved
   entity rather than the client-asserted args).
-
-- **[`_agents/arg-scoping.todo.txt`](../../_agents/arg-scoping.todo.txt)** — a
-  rule that merges the ability's filter into a resolver's *own* filter argument,
-  for generated CRUD schemas (drizzle-graphql, Prisma/Pothos CRUD) where you own
-  no resolver to call `accessibleBy` from. Design worked out; not started. Two
-  probed findings drive it: a `Rule` can already rewrite args, and rewritten args
-  bypass GraphQL input coercion, so a bad filter fails silently at the data layer.
 
 - **[`_agents/prior-art.todo.txt`](../../_agents/prior-art.todo.txt)** — systems
   that solve authorization a *different* way: Apollo Router's federation auth
@@ -46,7 +39,7 @@ A soundness pass, taken from the lists above:
 - **`getAbility` is memoized per context** (`shield-parity` S4a) — one ability
   per request shared across every rule from a factory, instead of one rebuild
   per guarded field.
-- **Row-level filtering** (`accessibleby.todo.txt`) — `accessibleBy(ability,
+- **Row-level filtering** ([`_agents/decisions/0005`](../../_agents/decisions/0005-accessibleby-folds-the-rules-itself.md)) — `accessibleBy(ability,
   action, subject, adapter?)` folds the ability's rules into a query filter so a
   list resolver fetches only accessible rows. Dialect-agnostic via
   `FilterAdapter`; `null` means deny-all.
@@ -121,6 +114,13 @@ A soundness pass, taken from the lists above:
   shape. Bench, 100 rows x 5 fields: 500 CASL checks become 1; `race(granted,
   fields)` runs 1.2–1.4x the `fields`-alone throughput across two passes, and
   `granted` alone lands within 8–17% of the unguarded baseline. Opt-in.
+
+- **Argument scoping** — the `/scoping` subpath export's `scopeArgs` merges the
+  ability's filter into a resolver's own filter argument, for generated CRUD
+  schemas where you own no resolver to call `accessibleBy` from, with leaf-aware
+  filter adapters in the core. Why it is shaped this way:
+  [`_agents/decisions/0007`](../../_agents/decisions/0007-argument-scoping-is-a-subpath-entry.md);
+  what to watch for: [`_agents/traps.md`](../../_agents/traps.md).
 
 - **Argument validation as a rule** (`shield-parity` S11) —
   `validateArgs(schema, options?)` is the `inputRule` counterpart, built on
