@@ -2,9 +2,8 @@
  * Which rule of a permissions map guards a field.
  *
  * @remarks
- * A map entry can name a field, a type, an interface or union the type belongs
- * to, or a wildcard, and exactly one of them applies. This module reads the
- * map's entries and holds that order — see `PermissionsMap` for the table.
+ * A map entry can name a field, a type, an interface or union the type belongs to, or a wildcard, and
+ * exactly one of them applies. See `PermissionsMap` for the order.
  */
 
 import {
@@ -22,7 +21,7 @@ import { type Rule, WILDCARD } from './rules.js';
 export type RawPermissions = Record<string, Rule | Record<string, Rule | undefined> | undefined>;
 
 /**
- * Whether a map value is a rule rather than a per-field entry.
+ * Whether a map value is a rule, not a per-field entry.
  *
  * @param value - The map value.
  * @returns `true` for a function.
@@ -46,10 +45,8 @@ export function ownEntry<T>(entries: Readonly<Record<string, T>>, key: string): 
 }
 
 /**
- * The object types an abstract type stands for: an interface's implementors
- * (through interfaces that implement it, too) or a union's members. These are
- * the types an entry keyed on the abstract type actually guards, since
- * execution resolves every field against the concrete object type.
+ * The object types an abstract type stands for: an interface's implementors, direct or not, or a
+ * union's members.
  *
  * @param schema - The schema.
  * @param abstract - The interface or union.
@@ -79,8 +76,10 @@ export function possibleTypesOf(schema: GraphQLSchema, abstract: GraphQLAbstract
 }
 
 /**
- * Object type name -> the interface and union entries in the map that cover it,
- * in map order. Only types under at least one such entry are listed.
+ * Object type name to the interface and union entries that cover it, in map order.
+ *
+ * @remarks
+ * Only types under at least one such entry are listed.
  */
 export type Supertypes = ReadonlyMap<string, readonly string[]>;
 
@@ -131,14 +130,15 @@ export function fieldRuleOf(
 }
 
 /**
- * The rule the interfaces (and unions) an object type belongs to give one of its
- * field keys. Validation has already rejected the case where two of them
- * disagree, so the first one found is the only one.
+ * The rule that the interfaces and unions an object type belongs to give one of its field keys.
  *
  * @param permissions - The permissions map.
  * @param abstracts - The abstract entries covering the type.
  * @param fieldName - The field name, or the wildcard.
  * @returns The inherited rule, or `undefined`.
+ *
+ * @remarks
+ * Validation rejects a map where two of them disagree, so the first one found is the only one.
  */
 function inheritedRuleOf(
   permissions: RawPermissions,
@@ -168,9 +168,8 @@ function inheritedRuleOf(
  * @returns The rule, by precedence.
  *
  * @remarks
- * Wildcards never compose — exactly one rule applies, and the most specific
- * entry wins. See {@link PermissionsMap} for the precedence table; the order of
- * the lookups below *is* that table.
+ * Rules never compose: the most specific entry wins. The order of the lookups below is the precedence
+ * table in {@link PermissionsMap}.
  */
 export function ruleForField(
   permissions: RawPermissions,
