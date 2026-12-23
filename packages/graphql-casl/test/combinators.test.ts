@@ -70,6 +70,16 @@ describe('rule', () => {
     await expect(rule(async () => 'async denial')(vi.fn(), null, null, {}, info)).rejects.toThrow('async denial');
   });
 
+  it('awaits an answer whose promise is itself a function', async () => {
+    const settled = Promise.resolve(false);
+    // biome-ignore lint/suspicious/noThenProperty: the value under test is a callable thenable
+    const callable = Object.assign(() => undefined, { then: settled.then.bind(settled) }) as unknown as Promise<false>;
+    const resolve = vi.fn();
+
+    await expect(rule(() => callable)(resolve, null, null, {}, info)).rejects.toThrow('Forbidden');
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
   it('is checkable and carries its name', () => {
     const r = rule(() => true, { name: 'isSelf' });
     expect(isCheckableRule(r)).toBe(true);

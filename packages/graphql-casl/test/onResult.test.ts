@@ -58,10 +58,18 @@ function* generate(notes: readonly Note[]): Generator<Note> {
   yield* notes;
 }
 
+/** A promise that is itself a function, which GraphQL awaits like any other. */
+function callablePromise<T>(value: T): PromiseLike<T> {
+  const settled = Promise.resolve(value);
+  // biome-ignore lint/suspicious/noThenProperty: the value under test is a callable thenable
+  return Object.assign(() => undefined, { then: settled.then.bind(settled) }) as PromiseLike<T>;
+}
+
 /** The ways a resolver may hand GraphQL a list. */
 const SHAPES = [
   { shape: 'an array', listOf: (notes: readonly Note[]): unknown => [...notes] },
   { shape: 'an array of promises', listOf: (notes: readonly Note[]) => notes.map(async (note) => note) },
+  { shape: 'an array of callable promises', listOf: (notes: readonly Note[]) => notes.map(callablePromise) },
   { shape: 'a Set', listOf: (notes: readonly Note[]) => new Set(notes) },
   { shape: 'a generator', listOf: (notes: readonly Note[]) => generate(notes) },
 ];
@@ -122,13 +130,16 @@ describe('onResult — the shapes a list may take', () => {
 });
 
 describe('onResult — a subscription stream', () => {
-  it('refuses the raw stream and closes it', async () => {
+  it.each([
+    { kind: 'an object', base: {} },
+    { kind: 'a function', base: () => undefined },
+  ])('refuses the raw stream and closes it when it is $kind', async ({ base }) => {
     const close = vi.fn(async () => ({ done: true as const, value: undefined }));
-    const stream: AsyncIterableIterator<unknown> = {
+    const stream: AsyncIterableIterator<unknown> = Object.assign(base, {
       [Symbol.asyncIterator]: () => stream,
       next: async () => ({ done: false, value: { noteChanged: LOCKED } }),
       return: close,
-    };
+    });
     const schema = makeExecutableSchema({
       typeDefs,
       resolvers: { Subscription: { noteChanged: { subscribe: () => stream } } },

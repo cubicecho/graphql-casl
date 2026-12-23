@@ -199,10 +199,10 @@ export type CacheKey = (
  * Whether a check's answer is still pending. Internal.
  *
  * @param value - The answer.
- * @returns `true` when it has a `then` method.
+ * @returns `true` for an object or a function with a `then` method, which is what GraphQL awaits.
  */
 export function isThenable<T>(value: T | PromiseLike<T>): value is PromiseLike<T> {
-  return value !== null && typeof value === 'object' && typeof (value as PromiseLike<T>).then === 'function';
+  return isWeakKey(value) && typeof (value as PromiseLike<T>).then === 'function';
 }
 
 /**

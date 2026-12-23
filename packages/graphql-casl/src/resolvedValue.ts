@@ -4,27 +4,27 @@
  */
 
 import { type GraphQLOutputType, type GraphQLResolveInfo, getNullableType, isListType } from 'graphql';
+import { isWeakKey } from './internal.js';
 import { isThenable } from './rules.js';
 
 /**
- * Whether a value has a method under a well-known symbol.
+ * Whether a value is something GraphQL reads as a list.
  *
  * @param value - The value to test.
- * @param symbol - `Symbol.iterator` or `Symbol.asyncIterator`.
- * @returns `true` for an object with that method; `false` for a string.
+ * @returns `true` for an iterable object; `false` for a string or a function.
  */
-function hasIterator(value: unknown, symbol: symbol): boolean {
-  return typeof value === 'object' && value !== null && typeof Reflect.get(value, symbol) === 'function';
+function isIterableObject(value: unknown): value is Iterable<unknown> {
+  return typeof value === 'object' && value !== null && typeof Reflect.get(value, Symbol.iterator) === 'function';
 }
 
 /**
  * Whether a value is a stream, such as what a subscription's `subscribe` returns.
  *
  * @param value - The value to test.
- * @returns `true` for an async iterable.
+ * @returns `true` for an async iterable, which may be an object or a function.
  */
 function isStream(value: unknown): value is AsyncIterable<unknown> {
-  return hasIterator(value, Symbol.asyncIterator);
+  return isWeakKey(value) && typeof Reflect.get(value, Symbol.asyncIterator) === 'function';
 }
 
 /**
@@ -43,7 +43,7 @@ async function closeStream(stream: AsyncIterable<unknown>): Promise<void> {
  * @returns `false` for a promise, a list or a stream.
  */
 function isSettled(item: unknown): boolean {
-  return !isThenable(item) && !hasIterator(item, Symbol.iterator) && !isStream(item);
+  return !isThenable(item) && !isIterableObject(item) && !isStream(item);
 }
 
 /**
@@ -57,8 +57,8 @@ function itemsOf(value: unknown, isListField: boolean): readonly unknown[] | und
   if (Array.isArray(value)) {
     return value;
   }
-  const isIterableList = isListField && hasIterator(value, Symbol.iterator);
-  return isIterableList ? [...(value as Iterable<unknown>)] : undefined;
+  const isIterableList = isListField && isIterableObject(value);
+  return isIterableList ? [...value] : undefined;
 }
 
 /**
