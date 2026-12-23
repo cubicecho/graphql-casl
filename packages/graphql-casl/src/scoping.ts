@@ -1,36 +1,12 @@
 /**
- * Argument scoping — the optional entry point,
- * `@vantreeseba/graphql-casl/scoping`.
+ * Argument scoping, `@vantreeseba/graphql-casl/scoping`: narrows a field's filter argument to the rows
+ * the caller may read.
  *
  * @remarks
- * The rest of this library is a gate: a rule decides whether a field may be
- * resolved. That is the wrong shape for a generated CRUD field. `notes(where:)`
- * should not be denied outright because one row is off-limits — it should
- * return the rows the caller may read, and generated resolvers give you no
- * seam to call `accessibleBy` in.
- *
- * {@link scopeArgs} closes that gap from the outside: it folds the caller's
- * ability into a filter and **rewrites the field's arguments** before the
- * resolver runs, ANDing the scope onto whatever filter the client sent. The
- * resolver is untouched; it simply receives a narrower `where`.
- *
- * Three things to be clear-eyed about before using it:
- *
- * 1. **A scoped field returns fewer rows, not an error.** That is the point,
- *    but it means a caller cannot tell "no such row" from "not yours".
- * 2. **Injected arguments bypass GraphQL's input coercion.** A rule runs
- *    downstream of validation, so a filter in the wrong dialect is *not*
- *    rejected — it reaches the data layer as written, where it may be ignored
- *    and quietly widen access. Match the adapter to the schema's actual input
- *    type, and test it.
- * 3. **It scopes the field you name, not the graph below it.** The rewrite
- *    reaches the rows *that* field resolves. A generated *relation* field —
- *    `Note.author`, `User.notes` — resolves through its own path and may
- *    ignore an injected filter entirely, handing back rows the scope would
- *    have excluded while reporting success. Scope each relation field in its
- *    own right, put a rule on it, or push the scope into the data layer (row-
- *    level security, a per-request scoped client), where nothing can route
- *    around it.
+ * {@link scopeArgs} is for resolvers you cannot edit, such as generated CRUD. Injected arguments **bypass
+ * GraphQL's input coercion**, so a filter in the wrong dialect may be ignored and leave the field unscoped:
+ * match the adapter to the argument's input type. It scopes the field you name, not the relation fields
+ * below it.
  *
  * @packageDocumentation
  */
@@ -43,51 +19,44 @@ import type { GraphQLAbility } from './graphqlAbility.js';
 import { canInternalsOf, markScope } from './internal.js';
 import { denialOf, type Rule } from './rules.js';
 
-/**
- * What {@link scopeArgs} does when the ability permits no row at all. The
- * object names each choice: `onDenyAll: OnDenyAll.Nothing`.
- */
+/** What {@link scopeArgs} does when the ability permits no row at all: `OnDenyAll.Nothing` is `'nothing'`. */
 export const OnDenyAll = { Deny: 'deny', Nothing: 'nothing' } as const;
 export type OnDenyAll = (typeof OnDenyAll)[keyof typeof OnDenyAll];
 
 /** Options for {@link scopeArgs}. */
 export interface ScopeOptions<TFilter> {
   /**
-   * The dialect to fold the ability's rules into. Must produce whatever the
-   * target argument's input type actually accepts — see the coercion warning in
-   * this module's description.
+   * The dialect to fold the ability's rules into. It must produce what the target argument's input type
+   * accepts.
    */
   adapter: FilterAdapter<TFilter>;
   /**
    * The argument to inject the filter into.
    *
-   * @remarks
-   * Default `'where'`.
+   * @defaultValue `'where'`
    *
-   * `applyPermissions` checks that the field really has an argument by this
-   * name and refuses the map if it does not.
+   * @remarks
+   * `applyPermissions` rejects the map if the field has no argument by this name.
    */
   into?: string;
   /**
    * How to combine the caller's own filter with the scope.
    *
-   * @remarks
-   * The default is a top-level AND via the adapter —
-   * `adapter.and([clientFilter, scope])`.
+   * @defaultValue `adapter.and([clientFilter, scope])`
    *
-   * Override it only if the dialect needs a different combining shape. Do not
-   * "merge" by spreading keys: a client filter of `{ OR: [...] }` sits beside
-   * the scope's keys rather than under it, and the scope stops applying.
+   * @remarks
+   * Never merge by spreading keys: a client filter of `{ OR: [...] }` would sit beside the scope, and the
+   * scope would stop applying.
    */
   merge?: (clientFilter: unknown, scope: TFilter) => unknown;
   /**
    * What to do when the ability permits no row of this subject.
    *
+   * @defaultValue `'deny'`
+   *
    * @remarks
-   * - `'deny'` (default) — throw `Forbidden`. Honest, and the only safe choice
-   *   for a mutation: a forbidden delete must fail, not silently match nothing.
-   * - `'nothing'` — inject `adapter.nothing()` so the field resolves to an
-   *   empty result. Requires the adapter to supply `nothing`.
+   * `'deny'` throws `Forbidden`, and is the only safe choice for a mutation. `'nothing'` injects
+   * `adapter.nothing()`, which the adapter must supply, so the field resolves to an empty result.
    */
   onDenyAll?: OnDenyAll;
 }
@@ -98,26 +67,20 @@ export type Scopable<TSubjectMap extends Record<string, object>> =
   | RequireCanBare<TSubjectMap>;
 
 /**
- * A rule that narrows a field's filter argument to the rows the caller may
- * `action`, instead of allowing or denying the field outright.
+ * A rule that narrows a field's filter argument to the rows the caller may `action`.
  *
  * @typeParam TSubjectMap - The subject map, e.g. `SubjectMap<Resolvers, ResolversTypes>`.
  * @typeParam TFilter - The dialect's filter type.
- * @param requireCan - The `requireCan` returned by `createCan`. Its
- * authentication check and per-request ability memo are reused, so a scoped
- * field costs no extra ability build.
+ * @param requireCan - The builder `createCan` returned; its authentication check and ability are reused.
  * @param action - The action to scope for, e.g. `Actions.read`.
  * @param subject - The subject name whose rows are being filtered, e.g. `'Note'`.
- * @param options - The dialect and where to put the filter. See {@link ScopeOptions}.
+ * @param options - The dialect and where to put the filter.
  * @returns A rule; not checkable.
+ * @throws If `requireCan` is not from `createCan`, or `onDenyAll: 'nothing'` has no `adapter.nothing`.
  *
  * @remarks
- * It is a plain {@link Rule}, not a `CheckableRule`: it decides by rewriting
- * arguments and calling the resolver, so it cannot be an operand of `and` /
- * `or` / `not` / `chain` / `race`. Use `wrap` to put a gate in front of it —
- * `wrap(isNotBanned, scopeArgs(...))` — or to stack it with `onResult`. Pair it
- * with `fallbackRule` too: a scoped field is not an authenticated-only field,
- * and scoping alone says nothing about the fields *around* it.
+ * It decides by rewriting arguments and calling the resolver, so the combinators reject it. Use `wrap` to
+ * put a gate in front of it or to stack it with `onResult`.
  *
  * @example
  * ```ts
@@ -161,8 +124,7 @@ export function scopeArgs<TSubjectMap extends Record<string, object>, K extends 
 
     if (filter === null) {
       if (onDenyAll === OnDenyAll.Deny) {
-        // Marked as a denial so `applyPermissions`' masking and error control
-        // treat it like any other refusal.
+        // Marked as a denial, so error control treats it like any other refusal.
         throw denialOf(false);
       }
       return resolve(parent, withArg(args, into, adapter.nothing?.()), context, info);
