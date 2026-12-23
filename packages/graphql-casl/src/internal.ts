@@ -2,8 +2,8 @@
  * Marks shared between modules that must agree without importing each other.
  *
  * @remarks
- * `Symbol.for` rather than `Symbol()` so two copies of this package in one
- * `node_modules` tree still recognise each other's marks.
+ * They use `Symbol.for`, so two copies of this package in one `node_modules` tree recognise each other's
+ * marks.
  */
 
 import type { AbilityLike } from './ability.js';
@@ -81,12 +81,7 @@ export const SCOPE_INFO: unique symbol = Symbol.for('graphql-casl.scopeInfo');
 
 /** What an argument-scoping rule advertises about itself. */
 export interface ScopeInfo {
-  /**
-   * The argument names filters are injected into. A list rather than one name
-   * because `wrap()` composes rules into a single map entry, and the mark has
-   * to survive that — otherwise nesting a scoping rule inside a wrapper would
-   * silently switch off the check that its target argument exists.
-   */
+  /** The argument names filters are injected into; several when `wrap()` nests more than one such rule. */
   readonly into: readonly string[];
 }
 
