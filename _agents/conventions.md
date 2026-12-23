@@ -1,107 +1,49 @@
 # Conventions
 
-The invariants of this repo and why each holds. [AGENTS.md](../AGENTS.md) has the commands and boundaries.
+How graphql-casl does things where the shared standards don't decide, or where it decides differently. This
+file lives at `_agents/conventions.md`. `AGENTS.md` links to it, which makes these the project's written rules:
+they override the `coding-standards` preferences for this project.
 
-- [Library](#library)
-- [Dependencies](#dependencies)
-- [Tests and benchmarks](#tests-and-benchmarks)
-- [Documentation](#documentation)
-- [Commits](#commits)
-- [CI and releases](#ci-and-releases)
+## Exceptions to the shared standards
 
-## Library
-
-- All exports go through `src/index.ts`, except the runtime's optional subpath entries (`/scoping`,
-  `/envelop`, `/apollo`), which none of the main entry pulls in.
-- The library is **schema-agnostic**: type helpers (`SubjectName`, `SubjectMap`, `ArgsOf`, `ParentOf`,
-  `ContextOf`) are derived from the consumer's generated `Resolvers` / `ResolversTypes`. Never hardcode
-  domain type names in the library.
-- Subjects are detected by `__typename`: `createTyped()` tags objects with a required, narrowed
-  `__typename`, which CASL's `TaggedInterface` natively accepts (so no `__caslSubjectType__` is used).
-- `GraphQLAbility<SubjectMap>` is a CASL `MongoAbility` (built via `createMongoAbility`, so conditions use
-  CASL's mongo-query operators `$eq`/`$in`/`$gt`/… and its built-in `mongoQueryMatcher`);
-  `createGraphQLAbility` gives statically-typed `can`/`cannot` conditions via a `__typename`-tagged subject
-  tuple. There is no untyped ability path.
-- Rules are plain JSON: persist `builder.rules` / `ability.rules` and rehydrate with
-  `buildGraphQLAbility(rules)` (for DB-backed, cached-at-startup authorization).
-- `createCan` / `subjectsOf` / `createTyped` are factories bound to the consumer's context shape and
-  ability builder. Keep auth/ability logic out of the library core.
-- `accept` and `deny` are the always-pass / always-fail rule primitives.
-- Rules gate a whole field; `accessibleBy` is the row-level counterpart, handing a resolver a query filter
-  instead. Its `null` return means deny-all, not "no filter".
-- A failed auth check throws `Not authenticated`; a failed ability check throws `Forbidden`.
+| Rule | This project instead | Why |
+|---|---|---|
+| P21 (folders by concept) | The runtime's `packages/graphql-casl/src/` is flat: one module per concept, no subfolders; its tests in `packages/graphql-casl/test/` are grouped by feature | Each subpath entry is one module that `package.json` `exports` names directly, and the library is small enough that a folder per concept would hold one file each |
+| P31 (errors crossing a trust boundary) | By default an error thrown by the resolver of a permitted field reaches the client unchanged (`allowExternalErrors: true`); masking is opt-in, or `strict: true` | Masking by default would silently swallow resolver errors for existing users; the default flips only at a major version. The app owns the trust boundary |
 
 ## Dependencies
 
-- **graphql-casl peers:** `@casl/ability >=6`, `graphql >=16`, `graphql-middleware >=6`; no runtime
-  dependencies. `@envelop/core >=5` and `@envelop/on-resolve >=7` are **optional** peers
-  (`peerDependenciesMeta`): npm installs them only for consumers who import `/envelop`, which is how that
-  entry point can have a real runtime requirement without the main entry point growing a dependency. Keep
-  it that way: `src/index.ts` must never import `src/envelop.ts`, or `dist/index.d.ts` would reference
-  `@envelop/core` for everyone. `/apollo` has no peer at all: it is typed against a minimal structural
-  slice of Apollo's plugin contract, and `@apollo/server` is a devDependency for its tests only.
-- **graphql-casl-codegen peers:** `@graphql-codegen/plugin-helpers >=5`, `graphql >=16`,
-  `@vantreeseba/graphql-casl` (the runtime its generated code imports from).
+Which library does each job, so a change doesn't add a second one for the same job. The runtime has no runtime
+dependencies: everything it needs is a peer.
 
-## Tests and benchmarks
+| Job | Use | Avoid | Why |
+|---|---|---|---|
+| Abilities and conditions | `@casl/ability >=6` (peer) | A condition language or matcher of our own | [0003](decisions/0003-the-ability-is-a-casl-mongoability.md) |
+| Running rules around resolvers | `graphql-middleware >=6` (peer), on `graphql >=16` (peer) | Another middleware layer, or a second enforcer | One enforcer; `/envelop` reuses its rule lookup |
+| The envelop integration | `@envelop/core >=5`, `@envelop/on-resolve >=7` (optional peers) | Making them required | [0009](decisions/0009-integrations-are-subpath-entries.md) |
+| The Apollo integration | Nothing: `packages/graphql-casl/src/apollo.ts` is typed against a structural slice of Apollo's plugin contract | `@apollo/server` as a dependency or peer; it is a devDependency for the tests only | [0009](decisions/0009-integrations-are-subpath-entries.md) |
+| Argument validation | The Standard Schema interface, vendored in `packages/graphql-casl/src/validateArgs.ts` | Depending on zod, valibot, yup or any validator; zod is a devDependency for the tests only | Apps bring their own validator |
+| The codegen plugin | `@graphql-codegen/plugin-helpers >=5`, `graphql >=16` (peers); the runtime as an optional peer, imported by the generated code | Reading the schema in the plugin | [0002](decisions/0002-codegen-emits-bindings-without-reading-the-schema.md) |
+| Tests | Vitest; `@graphql-tools/schema` to build test schemas; `@envelop/testing` | Jest | |
+| Lint and format | Biome, one root `biome.json` for the whole repo | ESLint, Prettier | |
+| API reference | TypeDoc with `typedoc-plugin-markdown` and `typedoc-github-wiki-theme` | | Published to the wiki |
+| Agent docs | `@cubicecho/agent-docs` (`llms`, `check`) | | |
+| Releases | semantic-release at the root, with `@semantic-release/exec` | semantic-release-monorepo | [0010](decisions/0010-one-repo-wide-version.md) |
 
-- Tests live in `test/` (parallel to `src/`); integration tests go under `test/integration/`.
-- `vitest.config.ts` (per package) dedupes/inlines graphql so it loads as a single instance.
-- `test/recipes/` holds copy-paste recipes with their tests. They are not public exports.
-- `npm run bench -w packages/graphql-casl` runs the hot-path benchmarks. In CI they run only by hand:
-  `.github/workflows/bench.yml` is `workflow_dispatch` (optional name-filter input) and writes the results
-  table to the job summary. It never runs on push or PR, because the numbers are too noisy (rme 4-11%) to
-  gate on.
+## House rules
 
-## Documentation
-
-- How to use each package is in its `_agents/docs/`, which ships in the package. `agent-docs llms` indexes
-  the pages and the exports into `llms.txt` at pack time; git does not track it.
-- The runtime's longer guides are one page per topic under `packages/graphql-casl/docs/guides/`, linked
-  from the README's Guides index and from `_agents/docs/guides.md` with absolute GitHub URLs, since the
-  README and the pages are also published to npm and `docs/` is not.
+- Tests live in each package's `test/`, beside `src/`; whole-schema tests go in `test/integration/`.
+- Each package's `vitest.config.ts` dedupes and inlines `graphql` so it loads as one instance (see
+  [traps.md](traps.md)).
+- `packages/graphql-casl/test/recipes/` holds copy-paste recipes with their tests. They are not exports.
+- Benchmarks never gate CI ([0011](decisions/0011-benchmarks-never-gate-ci.md)).
+- How to use each package is in its `_agents/docs/`, which ships in the package. `agent-docs llms` indexes the
+  pages and the exports into `llms.txt` at pack time; git does not track it.
+- The runtime's longer guides are one page per topic under `packages/graphql-casl/docs/guides/`, linked from
+  the README's Guides index and from `packages/graphql-casl/_agents/docs/guides.md` with absolute GitHub URLs,
+  since the README and the pages are published to npm and `docs/` is not.
 - The first sentence of a doc comment is the export's line in `llms.txt`, so it has to stand alone.
-- TypeDoc (`npm run docs`) writes `packages/graphql-casl/docs/api/`: generated, not committed, and
-  published to the GitHub Wiki by CI on `main`.
-
-## Commits
-
-- **Use Conventional Commits** (semantic commits) for every commit: `type(scope): summary`, e.g.
-  `feat: add field-level rules`, `fix: handle null subject`, `docs: clarify README`, `test:`, `chore:`,
-  `refactor:`, `ci:`.
-- Keep the summary imperative and under ~72 characters; add a body when the why isn't obvious from the diff.
-- One logical change per commit.
-- Commit messages **drive the (repo-wide) release**: `feat:` triggers a minor bump, `fix:` a patch, and a
-  `BREAKING CHANGE:` footer a major. `chore:`/`docs:`/`test:`/`ci:` do not publish. A scope is optional but
-  useful for clarity (e.g. `feat(codegen): …`); versioning is unified, so any release publishes every
-  package.
-
-## CI and releases
-
-Four GitHub Actions workflows:
-
-- **`.github/workflows/test.yml`** runs on every push: biome check, build, agent docs and package contents,
-  typecheck, test, coverage (all via root scripts that fan out to workspaces), then publishes TypeDoc from
-  `packages/graphql-casl/docs/api/` to the wiki on `main`.
-- **`.github/workflows/release.yml`** runs after **Test** succeeds on `main`, then runs
-  `npx semantic-release` once at the repo root.
-- **`.github/workflows/bench.yml`** is manual (`workflow_dispatch`) only: it runs the hot-path benchmarks
-  and publishes the table to the job summary. Never a gate.
-- **`.github/workflows/pages.yml`** builds `site/` and deploys it to GitHub Pages
-  (https://cubicecho.github.io/graphql-casl/) on a push to `main` that touches `site/**` or the workflow.
-  It comes from [cubesite](https://github.com/cubicecho/cubesite), as do `site/src/css/cubesite.css`,
-  `site/src/assets/` and `site/src/_includes/mark.njk`: don't hand-edit those; re-sync them with cubesite's
-  `scripts/scaffold.mjs --theme`. Biome skips the vendored CSS and SVGs.
-
-Releases use a **single, repo-wide version** ([semantic-release](https://semantic-release.gitbook.io/) at
-the root, `.releaserc.json`): one `v${version}` git tag and one GitHub release drive the version, and
-`@semantic-release/exec` bumps and publishes **every** workspace together (`npm version … --workspaces`,
-then one `npm publish -w` per package, each running that package's `prepack`). Even a package with no
-changes ships at the new shared version. The root `package.json` is `private`, so only the public
-sub-packages publish.
-
-- npm authenticates by OIDC trusted publishing (`id-token: write`), so there is no npm token. Every package
-  needs its own trusted-publisher entry on npm, naming `release.yml` exactly. `GITHUB_TOKEN` is provided by
-  Actions.
-- The plain `v${version}` tag format continues the existing `v0.x` tag history (no migration/seeding
-  needed). Validate with `npx semantic-release --dry-run` at the root.
+- Commits are Conventional Commits, `type(scope): summary`, imperative and under about 72 characters, with a
+  body when the why isn't obvious, one logical change each. They drive the repo-wide release: `feat:` is a
+  minor, `fix:` a patch, a `BREAKING CHANGE:` footer a major; `chore:`, `docs:`, `test:` and `ci:` publish
+  nothing. A scope is optional (`feat(codegen): …`).
