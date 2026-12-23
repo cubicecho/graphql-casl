@@ -20,22 +20,13 @@ import {
 } from './rules.js';
 
 /**
- * What {@link createCan} does when a bare-subject check is made against a subject
- * whose only matching rules carry conditions.
+ * What {@link createCan} does when a bare-subject check meets a subject whose only matching rules carry
+ * conditions.
  *
  * @remarks
- * `ability.can('update', 'Note')` asks CASL *"is updating a Note possible at
- * all?"*, not *"may I update this Note?"* — a rule of
- * `can('update', 'Note', { userId })` makes the bare check return `true` for every
- * caller. Omitting `getSubjectData` there silently discards the conditions, with
- * no type error to catch it.
- *
- * - `'warn'` (default) — allow the check, but log once per rule. Non-breaking.
- * - `'throw'` — deny with an explanatory error. Recommended for new projects.
- * - `'allow'` — say nothing. For deliberate "is this possible at all" gates, e.g.
- *   guarding a list field whose rows are filtered inside the resolver.
- *
- * The object names each mode: `onUnconditionedSubject: UnconditionedSubjectMode.Throw`.
+ * A bare check asks whether the action is possible at all, so CASL ignores the conditions and passes every
+ * caller. `'warn'` allows it and logs once per rule; `'throw'` denies with an explanatory error. `'allow'`
+ * says nothing, for a field whose rows the resolver filters.
  */
 export const UnconditionedSubjectMode = { Warn: 'warn', Throw: 'throw', Allow: 'allow' } as const;
 export type UnconditionedSubjectMode = (typeof UnconditionedSubjectMode)[keyof typeof UnconditionedSubjectMode];
@@ -44,7 +35,8 @@ export type UnconditionedSubjectMode = (typeof UnconditionedSubjectMode)[keyof t
 export interface CreateCanOptions {
   /**
    * How to handle a bare-subject check against a conditioned subject.
-   * Default `'warn'`.
+   *
+   * @defaultValue `'warn'`
    *
    * @see {@link UnconditionedSubjectMode}
    */
@@ -52,9 +44,7 @@ export interface CreateCanOptions {
 }
 
 /**
- * Reads the `reason` CASL attached to the rule that decided a check, so a
- * `cannot(...).because('...')` explanation reaches the caller instead of being
- * replaced by a generic `Forbidden`.
+ * Reads the `because('...')` reason of the rule that decided a check.
  *
  * @param ability - The ability that decided.
  * @param action - The action checked.
@@ -63,11 +53,8 @@ export interface CreateCanOptions {
  * @returns The reason, or `undefined` when the rule gave none.
  *
  * @remarks
- * CASL surfaces this through `ForbiddenError.from(ability).throwUnlessCan(...)`,
- * but that also rewrites the default message to `Cannot execute "x" on "Y"`,
- * which both changes this library's denial message and tells an unauthorized
- * caller the schema's type names. Reading the rule directly takes the reason
- * without the disclosure.
+ * CASL's own `ForbiddenError` carries the reason too, but its default message names the schema's types
+ * to an unauthorized caller.
  */
 function reasonFor(ability: AbilityLike, action: Action, subject: unknown, field?: string): string | undefined {
   const { relevantRuleFor } = ability as AbilityLike & ReasonIntrospection;
@@ -78,7 +65,7 @@ function reasonFor(ability: AbilityLike, action: Action, subject: unknown, field
   return typeof reason === 'string' && reason.length > 0 ? reason : undefined;
 }
 
-/** The subset of CASL's `PureAbility` that {@link reasonFor} reads. Optional for the same reason. */
+/** The part of CASL's `PureAbility` that {@link reasonFor} reads; a hand-rolled ability may lack it. */
 type ReasonIntrospection = {
   relevantRuleFor?: (action: Action, subject: unknown, field?: string) => { reason?: unknown } | undefined;
 };
@@ -96,19 +83,13 @@ function verdictOf(ability: AbilityLike, action: Action, subject: unknown, field
   return ability.can(action, subject, field) ? true : (reasonFor(ability, action, subject, field) ?? false);
 }
 
-/**
- * The subset of CASL's `PureAbility` used to detect the conditioned-subject
- * footgun. Optional because {@link AbilityLike} only promises `can`, and a
- * hand-rolled ability may not implement it — in which case the check is skipped
- * rather than guessed at.
- */
+/** The part of CASL's `PureAbility` that {@link isUnconditionedCheck} reads; a hand-rolled ability may lack it. */
 type RuleIntrospection = {
   rulesFor?: (action: Action, subjectType: string) => ReadonlyArray<{ conditions?: unknown; inverted?: boolean }>;
 };
 
 /**
- * Whether every rule granting `action` on `subject` carries conditions, making a
- * bare-subject check a possibility test rather than a permission test.
+ * Whether every rule granting `action` on `subject` carries conditions, which a bare check ignores.
  *
  * @param ability - The ability to inspect.
  * @param action - The action checked.
@@ -116,9 +97,8 @@ type RuleIntrospection = {
  * @returns `true` when the bare check ignores conditions.
  *
  * @remarks
- * Conservative by design: returns `false` when the ability can't be introspected,
- * when no rule matches (the check denies anyway), or when any inverted (`cannot`)
- * rule is in play — a false positive here trains people to ignore the warning.
+ * It returns `false` when the ability cannot be introspected, when no rule matches, and when any `cannot`
+ * rule is in play.
  */
 function isUnconditionedCheck(ability: AbilityLike, action: Action, subject: string): boolean {
   const { rulesFor } = ability as AbilityLike & RuleIntrospection;
@@ -139,10 +119,8 @@ function isUnconditionedCheck(ability: AbilityLike, action: Action, subject: str
  * @returns Its `rules` array, or `undefined` when it exposes none.
  *
  * @remarks
- * CASL's `PureAbility` replaces its `rules` array on every `update()`, so the
- * array's identity changes exactly when a verdict derived from the rules could.
- * An ability that does not expose `rules` as an object cannot be memoized
- * safely — it may be mutated in place — so no key is returned for it.
+ * CASL's `PureAbility` replaces its `rules` array on every `update()`, so the array's identity changes
+ * when a verdict could. An ability without one may change in place, so it is not memoized.
  */
 function rulesKeyOf(ability: AbilityLike): object | undefined {
   const rules = (ability as { rules?: unknown }).rules;
@@ -190,24 +168,15 @@ export type BuildSubject<TSubjectMap extends Record<string, object>> = <K extend
 ) => unknown;
 
 /**
- * The rule builder returned by {@link createCan} when a `buildSubject` tagger
- * is provided.
+ * The rule builder returned by {@link createCan} when a `buildSubject` tagger is provided.
  *
  * @typeParam TSubjectMap - The subject map, e.g. `SubjectMap<Resolvers, ResolversTypes>`.
  *
  * @remarks
- * Supports both bare-subject checks and condition checks where the subject
- * instance is built from resolver args via `getSubjectData`.
- *
- * The subject name `K` narrows `getSubjectData`'s return to that subject's fields
- * (`Partial<TSubjectMap[K]>`); annotate `getSubjectData`'s `args` parameter with
- * your generated `*Args` type to type the extraction end to end.
- *
- * `getSubjectData` also receives the resolver's `parent`, which is what a
- * field-level rule needs — "read `User.email` only when it is your own user" is a
- * condition on the parent `User`, not on the field's args. Annotate it with
- * `ParentOf<UserResolvers['email']>` to type it. See the caveat on
- * {@link createCan} about resolvers that project by selection set.
+ * Without `getSubjectData` the rule checks the bare subject name. With it, the rule checks an instance
+ * built from the field's `args` and `parent`, so the ability's conditions apply. Annotate those with your
+ * generated `*Args` type and `ParentOf<UserResolvers['email']>`; the return is checked against the
+ * subject's fields.
  */
 export interface RequireCan<TSubjectMap extends Record<string, object>> {
   <
@@ -222,15 +191,14 @@ export interface RequireCan<TSubjectMap extends Record<string, object>> {
   ): CheckableRule;
 
   /**
-   * Builds a rule that authorizes the **resolved value** instead of the args.
+   * Builds a rule that authorizes the **resolved value**.
    *
    * @see {@link RequireCanOnResult}
    */
   readonly onResult: RequireCanOnResult<TSubjectMap>;
 
   /**
-   * Builds one rule that guards **every field of a type**, using CASL's
-   * field-level permissions.
+   * Builds one rule that guards **every field of a type**, using CASL's field-level permissions.
    *
    * @see {@link RequireCanFields}
    */
@@ -238,37 +206,25 @@ export interface RequireCan<TSubjectMap extends Record<string, object>> {
 }
 
 /**
- * Builds a single rule that guards **every field of a type**, deciding each one
- * from CASL's field-level permissions rather than from a hand-written entry.
+ * Builds one rule that guards **every field of a type**, deciding each from CASL's field-level
+ * permissions.
  *
  * @typeParam TSubjectMap - The subject map, e.g. `SubjectMap<Resolvers, ResolversTypes>`.
  *
  * @remarks
- * `can('read', 'User', ['id', 'name'])` already says which fields may be read.
- * Restating that as a `PermissionsMap` entry per field duplicates it, and the two
- * drift. Attached to a type, this rule checks
- * `ability.can(action, subject, info.fieldName)` for whichever field is being
- * resolved, so one ability rule drives them all:
+ * The subject is the resolver's `parent`, or what `getSubjectData` makes of it. On a root field, which has
+ * no parent object, the check falls back to the bare subject name. A field no ability rule covers is
+ * denied.
  *
+ * @example
  * ```ts
  * // abilities
  * can(Actions.read, Subject.User, ['id', 'name']);
  * can(Actions.read, Subject.User, ['email'], { id: userId }); // only your own
  *
- * // permissions map — one entry, every field of User guarded
+ * // permissions map
  * User: canUser.fields(Actions.read, Subject.User),
  * ```
- *
- * The subject defaults to the resolver's `parent` — for a field of `User` that
- * is the `User` being read, which is what a field-level condition is about.
- * Supply `getSubjectData` to project it. A `buildSubject` tagger is required,
- * since the parent carries no `__typename`; when the parent is not an object
- * (a root `Query`/`Mutation` field) the check falls back to the bare subject
- * name, which asks whether the field is readable *at all*.
- *
- * A field with no matching rule is denied, so this is deny-by-default across the
- * type's fields — unlike the `PermissionsMap`, where an unnamed field is
- * unguarded.
  */
 export type RequireCanFields<TSubjectMap extends Record<string, object>> = <
   K extends keyof TSubjectMap & string,
@@ -286,37 +242,14 @@ export type RequireCanFields<TSubjectMap extends Record<string, object>> = <
  * @typeParam TSubjectMap - The subject map, e.g. `SubjectMap<Resolvers, ResolversTypes>`.
  *
  * @remarks
- * The pre-execution form checks what the **client asserted** — a condition built
- * from `args.userId` says nothing about the record the resolver actually loads,
- * which is how a caller passes their own `userId` alongside someone else's `id`.
- * This form has the real record in hand, so `can('read', typed('Note', note))`
- * evaluates the ability's conditions against the row that is about to be
- * returned. That is what CASL conditions are for.
- *
- * When the field resolves to a list, every element must pass or the whole field
- * is denied. Filtering a list down to the permitted rows is a different
- * operation, and is not what a gate does. A `null` result is returned as-is —
- * there is no subject to authorize.
- *
- * Without `getSubjectData` the resolved value *is* the subject data, which is the
- * common case. Supply one to pull the subject out of a wrapper, or to authorize
- * a projection of the record. It receives each candidate individually, so a list
- * calls it once per element, plus the resolver's `parent` as a second argument.
- *
- * A rule built this way is **not** a {@link CheckableRule}: its verdict requires
- * the resolved value, so it cannot be evaluated speculatively and the
- * combinators reject it as an operand.
- *
- * **The resolver runs before the check.** That is inherent — the check needs the
- * result. It makes this form unsuitable for anything with side effects, so a rule
- * built here refuses to guard a root mutation field, before the resolver runs
- * rather than after. For those, check the args up front with the pre-execution
- * form, or write a {@link Rule} by hand.
+ * Every record of a list must pass or the whole field is denied, and `null` is returned as it is.
+ * `getSubjectData` receives each record, for a wrapper or a projection. **The resolver runs before the
+ * check**, so the rule refuses a root mutation field without running it, and the combinators reject it.
  *
  * @example
  * ```ts
  * Query: {
- *   // authorizes the Note the resolver actually loaded, not `args.id`
+ *   // authorizes the Note the resolver loaded, not `args.id`
  *   note: canUser.onResult(Actions.read, Subject.Note),
  * },
  * ```
@@ -332,13 +265,13 @@ export type RequireCanOnResult<TSubjectMap extends Record<string, object>> = <
 ) => Rule;
 
 /**
- * The rule builder returned by {@link createCan} when no `buildSubject` tagger is
- * provided. Only bare-subject checks are possible: `getSubjectData` is omitted
- * because, without a tagger, the built subject would carry no `__typename`, so
- * CASL could not classify it and every conditioned check would silently fail.
- * Pass a `buildSubject` to `createCan` to unlock condition checks.
+ * The rule builder returned by {@link createCan} when no `buildSubject` tagger is provided.
  *
  * @typeParam TSubjectMap - The subject map, e.g. `SubjectMap<Resolvers, ResolversTypes>`.
+ *
+ * @remarks
+ * Only bare-subject checks are possible: without a tagger, a built subject has no `__typename` and CASL
+ * cannot classify it.
  */
 export type RequireCanBare<TSubjectMap extends Record<string, object>> = <K extends keyof TSubjectMap & string>(
   action: Action,
@@ -347,70 +280,36 @@ export type RequireCanBare<TSubjectMap extends Record<string, object>> = <K exte
   options?: CanRuleOptions,
 ) => CheckableRule;
 
-/**
- * Options for one rule built by a {@link RequireCan} builder.
- */
+/** Options for one rule built by a {@link RequireCan} builder. */
 export interface CanRuleOptions {
   /**
-   * Reuses the rule's verdict within a request — a {@link CacheMode}, or a
-   * {@link CacheKey} function.
+   * Reuses the rule's verdict within a request: a {@link CacheMode}, or a {@link CacheKey} function.
+   *
+   * @defaultValue `'no_cache'`
    *
    * @remarks
-   * Default `'no_cache'`.
-   *
-   * A bare-subject check is already answered once per ability, so this is for
-   * the conditioned form: `'strict'` evaluates the CASL conditions once per
-   * parent row rather than once per selected field of it, which on a list of
-   * 100 rows with 5 guarded fields is 100 condition matches instead of 500.
-   * Reach for it when `getSubjectData` reads only `parent` and `args`, which
-   * is what `'strict'` keys on.
+   * A bare-subject check is already answered once per ability, so this is for the conditioned form.
+   * `'strict'` evaluates the conditions once per parent row, whatever number of its fields are selected.
    */
   cache?: CacheMode | CacheKey;
 }
 
 /**
- * Factory that returns a `requireCan(action, subject, getSubjectData?)` rule
- * builder bound to a specific ability resolver and subject map.
+ * Binds your ability builder and authentication check into a `requireCan(action, subject)` rule builder.
  *
  * @typeParam TContext - Your resolver context type.
  * @typeParam TSubjectMap - The subject map, e.g. `SubjectMap<Resolvers, ResolversTypes>`.
- * @param getAbility - Builds the ability for a request's context. Memoized per context.
+ * @param getAbility - Builds the ability for a request's context.
  * @param isAuthenticated - Returns whether the context represents a logged-in caller.
- * @param buildSubject - Optional subject constructor, typically `createTyped`'s `typed`.
- * @param options - Optional {@link CreateCanOptions}. May be passed in
- * `buildSubject`'s position when no tagger is used.
- * @returns A `requireCan(action, subject, getSubjectData?)` builder.
+ * @param buildSubject - Tags a subject, typically `createTyped`'s `typed`.
+ * @param [options] - The {@link CreateCanOptions}.
+ * @returns The rule builder.
  *
  * @remarks
- * This decouples the auth/ability logic from the permissions map so projects can
- * swap in any ability-building strategy. The returned builder produces a
- * {@link Rule} that:
- *
- * 1. throws `Not authenticated` when `isAuthenticated` returns `false`;
- * 2. builds the request's ability via `getAbility`;
- * 3. throws `Forbidden` when the ability denies the action;
- * 4. otherwise calls the wrapped resolver.
- *
- * When `getSubjectData` and `buildSubject` are both supplied, the checked subject
- * is `buildSubject(subject, getSubjectData(args, parent))` (e.g. a `typed()`
- * instance);
- * with neither it is the bare subject-name string, which checks whether the
- * action is *possible* on that subject type rather than permitted on a specific
- * one — see {@link UnconditionedSubjectMode}.
- *
- * **Caveat on `parent`.** Under plain `graphql-js` execution a parent resolver
- * returns its whole object, so a field rule reliably sees the fields it reads.
- * That stops being true when the parent resolver *projects by the selection set*
- * — a Prisma `select` built from `info`, or schema delegation — because a field
- * the client did not request may simply be absent, and an absent field makes a
- * CASL condition fail rather than error. Neither `graphql-middleware`'s
- * `fragment` option nor anything this library can do from inside a rule fixes
- * that: the parent has already resolved by the time a field rule runs. If your
- * resolvers project, have the parent select the fields your rules condition on.
- *
- * `getAbility` is called at most once per context object: every rule from a given
- * factory shares the result, so a query touching many guarded fields builds the
- * ability once. A rejected build is not cached.
+ * A rule denies with `Not authenticated` when `isAuthenticated` is not true, and with `Forbidden` or the
+ * CASL reason when the ability denies the action. `getAbility` runs once per context object, and a
+ * rejected build is not kept. A condition on a field that the parent resolver did not select fails,
+ * so select every field your rules condition on.
  *
  * @example
  * ```ts
@@ -420,9 +319,7 @@ export interface CanRuleOptions {
  *   typed,
  * );
  *
- * // bare subject:
- * const readUser = canUser(Actions.read, Subject.User);
- * // subject instance built from args (annotate `args` to type the extraction):
+ * const readUser = canUser(Actions.read, Subject.User); // the bare subject
  * const updateNote = canUser(Actions.update, Subject.Note, (args: MutationUpdateNoteArgs) => ({
  *   userId: args.userId,
  * }));
@@ -434,6 +331,16 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
   buildSubject: BuildSubject<TSubjectMap>,
   options?: CreateCanOptions,
 ): RequireCan<TSubjectMap>;
+/**
+ * Binds your ability builder and authentication check into a builder of bare-subject rules.
+ *
+ * @typeParam TContext - Your resolver context type.
+ * @typeParam TSubjectMap - The subject map, e.g. `SubjectMap<Resolvers, ResolversTypes>`.
+ * @param getAbility - Builds the ability for a request's context.
+ * @param isAuthenticated - Returns whether the context represents a logged-in caller.
+ * @param [options] - The {@link CreateCanOptions}.
+ * @returns The rule builder, without `getSubjectData`.
+ */
 export function createCan<TContext, TSubjectMap extends Record<string, object>>(
   getAbility: (context: TContext) => Promise<AbilityLike>,
   isAuthenticated: (context: TContext) => boolean,
@@ -450,21 +357,12 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
   const options = (hasTagger ? maybeOptions : buildSubjectOrOptions) ?? {};
   const onUnconditionedSubject = options.onUnconditionedSubject ?? UnconditionedSubjectMode.Warn;
 
-  // One ability per context object, shared by every rule this factory produces.
-  // A query touching 50 guarded fields otherwise rebuilds it 50 times. Keyed on
-  // the context, which GraphQL creates per request, so entries die with it; the
-  // WeakMap is per-`createCan` so two factories with different `getAbility`
-  // implementations can't read each other's abilities.
-  //
-  // The entry starts as the pending build and is replaced by the built ability
-  // once it settles, so every field after the first reads it without a promise
-  // hop — which, together with `rule()`'s synchronous path, lets a whole list
-  // resolve without touching the microtask queue.
+  // One ability per context object, shared by every rule of this factory. An entry holds the pending
+  // build until it settles, then the ability itself, so later fields read it synchronously.
   const abilityCache = new WeakMap<object, AbilityLike | Promise<AbilityLike>>();
 
   function resolveAbility(context: TContext): AbilityLike | Promise<AbilityLike> {
-    // A non-object context (undefined, a string) can't key a WeakMap. Rare, but
-    // it must still work — just without the memo.
+    // A context that is not an object cannot key a WeakMap, so its ability is built each time.
     if (!isWeakKey(context)) {
       return Promise.resolve(getAbility(context));
     }
@@ -482,7 +380,7 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
     return pending;
   }
 
-  /** Shared prologue: authenticate, then get the request's ability. */
+  /** Authenticates the caller, then gets the request's ability. */
   async function authorize(context: TContext): Promise<AbilityLike> {
     if (!isAuthenticated(context)) {
       throw denialOf(NOT_AUTHENTICATED);
@@ -491,9 +389,8 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
   }
 
   /**
-   * Runs `decide` against the request's ability, synchronously when the
-   * ability is already built. The authentication check comes first so an
-   * anonymous caller never triggers a build.
+   * Runs `decide` against the request's ability, synchronously when it is already built. An anonymous
+   * caller never triggers a build.
    */
   function withAbility(
     context: TContext,
@@ -516,10 +413,8 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
     getSubjectData?: (args: TArgs, parent: TParent) => Partial<TSubjectMap[K]>,
     ruleOptions?: CanRuleOptions,
   ): CheckableRule {
-    // Guards the footgun the overloads already forbid at the type level, for
-    // callers reaching this via plain JS or a cast: a subject built without a
-    // tagger has no `__typename`, so CASL can't classify it and the check would
-    // silently deny every request. Fail loudly at map-construction time instead.
+    // The overloads forbid this, but plain JavaScript or a cast can reach it, and every request
+    // would then be denied.
     if (getSubjectData && !buildSubject) {
       throw new Error(
         'createCan: `getSubjectData` requires a `buildSubject` tagger (e.g. `typed` from ' +
@@ -527,16 +422,11 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
           '`__typename` and CASL cannot match conditions.',
       );
     }
-    // The conditions a bare check ignores are a property of the ability, which
-    // only exists per request — so this can't be checked at construction time.
-    // Warn at most once per rule instead of once per field resolution.
+    // The warning depends on the ability, which only exists per request. It is logged once per rule.
     let warned = false;
 
-    // A bare-subject check is a function of the ability's rules alone — no
-    // parent, no args — so its answer is memoized per rules array. That
-    // covers the footgun detection too, which is the expensive half: it walks
-    // every rule for the action. One lookup per request instead of one per
-    // field per row, and a warning is still logged at most once per rule.
+    // A bare-subject check depends on the ability's rules alone, so its answer is memoized per
+    // rules array.
     const bareVerdicts = new WeakMap<object, RuleResult>();
     function bareVerdict(ability: AbilityLike): RuleResult {
       const key = rulesKeyOf(ability);
@@ -571,9 +461,7 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
             verdictOf(ability, action, buildSubject(subject, getSubjectData(args as TArgs, parent as TParent)))
         : bareVerdict;
 
-    // A pre-execution check reaches its verdict without the resolver, so this is
-    // a `rule()` rather than raw middleware — which is what makes it usable as an
-    // operand of `and` / `or` / `not` / `chain` / `race`.
+    // This check needs no resolver, so the rule is checkable and the combinators accept it.
     return rule(
       (parent, args, context) => withAbility(context as TContext, (ability) => decide(ability, parent, args)),
       { name: `can(${action}, ${subject})`, cache: ruleOptions?.cache },
@@ -600,9 +488,7 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
     return rule(
       (parent, args, context, info) =>
         withAbility(context as TContext, (ability) => {
-          // A root Query/Mutation field has no parent to be the subject. Fall
-          // back to the bare name, which asks whether the field is readable at
-          // all.
+          // A root field has no parent to be the subject, so the bare name is checked.
           const instance =
             getSubjectData || (typeof parent === 'object' && parent !== null)
               ? tag(
@@ -624,9 +510,7 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
     subject: K,
     getSubjectData?: (result: TResult, parent: TParent) => Partial<TSubjectMap[K]>,
   ): Rule {
-    // The resolved value has no `__typename` of its own to rely on — GraphQL
-    // resolvers routinely return plain rows — so the tagger is required, not
-    // optional as it is for the pre-execution form.
+    // Resolvers return plain rows with no `__typename`, so the tagger is required here.
     if (!buildSubject) {
       throw new Error(
         'createCan: `onResult` requires a `buildSubject` tagger (e.g. `typed` from ' +
@@ -638,8 +522,7 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
     return async (resolve, parent, args, context, info) => {
       const ability = await authorize(context);
 
-      // Checked before resolving, so the mutation does not run at all. Denying a
-      // mutation after the fact would report a failure that already happened.
+      // Checked before resolving, so the mutation does not run at all.
       if (isMutationField(info)) {
         throw new Error(
           `graphql-casl: \`onResult\` cannot guard the mutation field \`${info.parentType.name}.${info.fieldName}\`. ` +
@@ -656,8 +539,7 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
           : (record as Partial<TSubjectMap[K]>);
         const verdict = verdictOf(ability, action, tag(subject, data));
         if (verdict !== true) {
-          // Marked as a denial so the error-control and masking options in
-          // `applyPermissions` can tell it apart from a rule that broke.
+          // Marked as a denial, so error control can tell it from a rule that broke.
           throw denialOf(verdict);
         }
       }
@@ -665,10 +547,7 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
     };
   };
 
-  // A private handle for the optional `scoping` entry point, which needs the
-  // same authentication check and the same per-request ability memo but is not
-  // a `requireCan` method — it lives behind a subpath export so the core
-  // surface stays unchanged for anyone not using it.
+  // The `/scoping` entry point reuses this authentication check and ability memo.
   markCanInternals<TContext>(requireCan, { authorize });
 
   return requireCan as RequireCan<TSubjectMap>;
