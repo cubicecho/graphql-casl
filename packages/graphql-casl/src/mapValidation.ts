@@ -63,7 +63,8 @@ function sourcesOf(permissions: RawPermissions, abstracts: readonly string[], ke
   const byRule = new Map<Rule, string>();
   for (const name of abstracts) {
     const rule = fieldRuleOf(ownEntry(permissions, name), key);
-    if (rule && !byRule.has(rule)) {
+    const isNewRule = rule && !byRule.has(rule);
+    if (isNewRule) {
       byRule.set(rule, name);
     }
   }
@@ -186,7 +187,8 @@ type GuardableType = GraphQLObjectType | GraphQLAbstractType;
 function guardableFieldsOf(schema: GraphQLSchema): ReadonlyMap<string, AnyField[]> {
   const guardableFields = new Map<string, AnyField[]>();
   for (const type of Object.values(schema.getTypeMap())) {
-    if (isObjectType(type) && !isIntrospectionType(type)) {
+    const isGuardable = isObjectType(type) && !isIntrospectionType(type);
+    if (isGuardable) {
       for (const field of Object.values(type.getFields())) {
         getOrCreate(guardableFields, field.name, () => []).push(field);
       }

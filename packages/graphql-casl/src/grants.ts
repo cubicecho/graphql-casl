@@ -60,7 +60,8 @@ function tag(context: object, value: unknown, scopes: readonly string[]): void {
  * @returns `true` when the grant exists.
  */
 function hasGrant(context: unknown, parent: unknown, scope: string): boolean {
-  if (!isWeakKey(context) || !isWeakKey(parent)) {
+  const cannotHoldGrant = !isWeakKey(context) || !isWeakKey(parent);
+  if (cannotHoldGrant) {
     return false;
   }
   return grantsByContext.get(context)?.get(parent)?.has(scope) === true;

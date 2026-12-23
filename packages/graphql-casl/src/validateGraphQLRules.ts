@@ -63,6 +63,16 @@ interface RawRule {
 /** A type whose fields a condition path can descend into. */
 type Composite = GraphQLObjectType | GraphQLInterfaceType;
 
+/**
+ * Whether a condition path can descend into a type.
+ *
+ * @param type - The type to test.
+ * @returns `true` for an object type or an interface.
+ */
+function isComposite(type: GraphQLNamedType): type is Composite {
+  return isObjectType(type) || isInterfaceType(type);
+}
+
 /** The operators CASL's `mongoQueryMatcher` accepts on a single field. */
 const FIELD_OPERATORS: ReadonlySet<string> = new Set([
   '$eq',
@@ -319,7 +329,7 @@ function resolvePath(
   for (const type of types) {
     let current: GraphQLNamedType = type;
     for (const [i, segment] of segments.entries()) {
-      if (!isObjectType(current) && !isInterfaceType(current)) {
+      if (!isComposite(current)) {
         break;
       }
       const field: GraphQLField<unknown, unknown> | undefined = current.getFields()[segment];
@@ -334,7 +344,7 @@ function resolvePath(
       }
       current = getNamedType(field.type);
     }
-    if (ok && (isObjectType(current) || isInterfaceType(current))) {
+    if (isComposite(current)) {
       leaves.push(current);
     }
   }
@@ -376,9 +386,10 @@ function checkOperators(
     return;
   }
   for (const [operator, operand] of entries) {
+    const isUntranslatable = leafOnly && !LEAF_OPERATORS.has(operator);
     if (!FIELD_OPERATORS.has(operator)) {
       problems.push(`${label}: \`${operator}\` on \`${path}\` is not a condition operator CASL supports.`);
-    } else if (leafOnly && !LEAF_OPERATORS.has(operator)) {
+    } else if (isUntranslatable) {
       problems.push(
         `${label}: \`${operator}\` on \`${path}\` is an operator CASL supports, but a leaf filter adapter cannot translate it.`,
       );

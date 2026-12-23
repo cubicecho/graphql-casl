@@ -243,7 +243,8 @@ export function resolvePermissions<TResolvers = AnyResolvers>(
 
     const type = schema.getTypeMap()[typeName];
     // Introspection is never guarded, and a non-object type has no field to guard.
-    const field = isObjectType(type) && !isIntrospectionType(type) ? type.getFields()[fieldName] : undefined;
+    const isGuardable = isObjectType(type) && !isIntrospectionType(type);
+    const field = isGuardable ? type.getFields()[fieldName] : undefined;
     const rule = field ? ruleForField(raw, typeName, fieldName, supertypes, fallbackRule) : undefined;
     const guard =
       rule && field
@@ -269,7 +270,8 @@ function resolveFieldRules(schema: GraphQLSchema, permissionFor: PermissionResol
   const middleware: IMiddlewareTypeMap = {};
 
   for (const type of Object.values(schema.getTypeMap())) {
-    if (!isObjectType(type) || isIntrospectionType(type)) {
+    const isUnguardable = !isObjectType(type) || isIntrospectionType(type);
+    if (isUnguardable) {
       continue;
     }
 
@@ -332,7 +334,8 @@ function wrapResolver(
  */
 function guardInPlace(schema: GraphQLSchema, permissionFor: PermissionResolver): GraphQLSchema {
   for (const type of Object.values(schema.getTypeMap())) {
-    if (!isObjectType(type) || isIntrospectionType(type)) {
+    const isUnguardable = !isObjectType(type) || isIntrospectionType(type);
+    if (isUnguardable) {
       continue;
     }
 

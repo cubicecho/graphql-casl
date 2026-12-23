@@ -113,7 +113,9 @@ export function deliver(
   info: GraphQLResolveInfo,
 ): unknown {
   const error = standardized(denial);
-  if (!mask || (mask === MASK_NULL && report === DenialReport.Errors) || !isWeakKey(context)) {
+  const isNulledByGraphQL = mask === MASK_NULL && report === DenialReport.Errors;
+  const mustReject = !mask || isNulledByGraphQL || !isWeakKey(context);
+  if (mustReject) {
     return Promise.reject(error);
   }
   let record = recorded.get(context);

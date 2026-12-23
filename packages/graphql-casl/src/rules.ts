@@ -229,7 +229,8 @@ export function whenSettled<T, R>(value: T | PromiseLike<T>, onValue: (value: T)
  * @returns `false` for a value JSON drops or flattens, such as a `Set`, a class instance or `NaN`.
  */
 function hasJsonForm(value: unknown): boolean {
-  if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
+  const isKeyedObject = typeof value === 'object' && value !== null && !Array.isArray(value);
+  if (isKeyedObject) {
     const prototype = Object.getPrototypeOf(value);
     return prototype === null || prototype === Object.prototype;
   }
@@ -249,7 +250,8 @@ function keyReplacer(_key: string, value: unknown): unknown {
   if (!hasJsonForm(value)) {
     throw new TypeError('value has no JSON form');
   }
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+  const hasNoKeys = typeof value !== 'object' || value === null || Array.isArray(value);
+  if (hasNoKeys) {
     return value;
   }
   return Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1)));

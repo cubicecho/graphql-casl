@@ -97,7 +97,8 @@ export function supertypesOf(schema: GraphQLSchema, permissions: RawPermissions)
       continue;
     }
     const type = schema.getType(typeName);
-    if (!type || !isAbstractType(type)) {
+    const isAbstract = type !== undefined && isAbstractType(type);
+    if (!isAbstract) {
       continue;
     }
     for (const object of possibleTypesOf(schema, type)) {

@@ -435,13 +435,14 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
         return memo;
       }
 
+      const isThrowing = onUnconditionedSubject === UnconditionedSubjectMode.Throw;
+      const hasWarned = warned && !isThrowing;
+      const isSilent = onUnconditionedSubject === UnconditionedSubjectMode.Allow || hasWarned;
+      // The ability's rules are read only when the answer would be reported.
+      const isReported = !isSilent && isUnconditionedCheck(ability, action, subject);
       let result: RuleResult | undefined;
-      if (
-        onUnconditionedSubject !== UnconditionedSubjectMode.Allow &&
-        (onUnconditionedSubject === UnconditionedSubjectMode.Throw || !warned) &&
-        isUnconditionedCheck(ability, action, subject)
-      ) {
-        if (onUnconditionedSubject === UnconditionedSubjectMode.Throw) {
+      if (isReported) {
+        if (isThrowing) {
           result = new Error(unconditionedMessage(action, subject));
         } else {
           warned = true;

@@ -101,7 +101,10 @@ function isPlainRule(rule: Rule): rule is CheckableRule {
  */
 export function withErrorControl(rule: Rule, options: ErrorControl, mask: Mask | undefined): Rule {
   const { fallbackError, allowExternalErrors, debug, onDeny, report } = options;
-  if (!fallbackError && allowExternalErrors && !debug && !mask && onDeny !== DenialMode.Filter) {
+  const keepsErrors = !fallbackError && allowExternalErrors && !debug;
+  const keepsDenials = !mask && onDeny !== DenialMode.Filter;
+  const hasNothingToApply = keepsErrors && keepsDenials;
+  if (hasNothingToApply) {
     return rule;
   }
 
@@ -137,7 +140,9 @@ export function withErrorControl(rule: Rule, options: ErrorControl, mask: Mask |
       const denialKind = isResolverError ? undefined : denialKindOf(error);
 
       // A rule that broke is not a denial, so `debug` rethrows its error untouched.
-      if (denialKind === undefined && !isResolverError && debug) {
+      const isBrokenRule = denialKind === undefined && !isResolverError;
+      const rethrowsUntouched = isBrokenRule && debug;
+      if (rethrowsUntouched) {
         throw error;
       }
 
@@ -255,7 +260,8 @@ function withCheckedErrorControl(check: Check, options: ErrorControl, mask: Mask
     // default is replaced.
     const explicit = denialKindOf(denial) === DenialKind.Explicit;
     if (onDeny === DenialMode.Filter) {
-      if (fallbackError && !explicit) {
+      const isReworded = fallbackError && !explicit;
+      if (isReworded) {
         return resolveFallbackError(fallbackError, denial, parent, args, context, info).then((error) =>
           deliver(error, mask, report, context, info),
         );
