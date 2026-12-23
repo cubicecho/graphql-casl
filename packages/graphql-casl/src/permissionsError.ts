@@ -1,11 +1,4 @@
-/**
- * The error a mismatch with the schema is reported as, and the wording it
- * shares between the validators.
- *
- * @remarks
- * Kept apart from the walks that throw it, so the permissions-map check and the
- * stored-rule check can both report through it without importing each other.
- */
+/** The error a mismatch with the schema is reported as, and the wording the validators share. */
 
 import {
   type GraphQLNamedType,
@@ -17,11 +10,11 @@ import {
 } from 'graphql';
 
 /**
- * Thrown by {@link applyPermissions} / {@link validatePermissions} when a
- * permissions map does not line up with the schema, and by
- * {@link validateGraphQLRules} when stored ability rules do not. Reports
- * *every* problem at once, in {@link problems}, so a mismatch is fixed in one
- * pass rather than one error per run.
+ * Thrown when a permissions map or a set of stored ability rules does not line up with the schema.
+ *
+ * @remarks
+ * {@link applyPermissions}, {@link validatePermissions} and {@link validateGraphQLRules} throw it. It
+ * reports *every* problem at once, in {@link problems}.
  */
 export class PermissionsError extends Error {
   /** Every problem found, one message per offending type, field or rule. */
@@ -41,10 +34,10 @@ export class PermissionsError extends Error {
 }
 
 /**
- * Names a type's kind for an error message. Shared with `validateGraphQLRules`.
+ * Names a type's kind for an error message.
  *
  * @param type - The type to name.
- * @returns A phrase such as `an enum`.
+ * @returns A phrase such as `an enum type`.
  */
 export function describeKind(type: GraphQLNamedType): string {
   if (isInterfaceType(type)) {
