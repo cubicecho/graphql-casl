@@ -28,5 +28,6 @@ is fixed so a trap can no longer happen, remove its entry.
 - **Cause:** GraphQL accepts a list as any iterable, and its elements may be promises. A subscription's
   `subscribe` returns an async iterator. Tagging one of those as the subject gives an object with none of the
   record's fields, so no condition matches it.
-- **Avoid it by:** awaiting the elements and reading iterables into an array before looking at a record.
-- **Where:** `packages/graphql-casl/src/createCan.ts::subjectCandidates`
+- **Avoid it by:** passing the value through `settledResult` and `recordsIn` before looking at a record, and
+  returning what `settledResult` returned, since a generator can only be read once.
+- **Where:** `packages/graphql-casl/src/resolvedValue.ts::settledResult`

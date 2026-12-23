@@ -94,6 +94,10 @@ A denied non-null list becomes `[]` with nothing in `errors`. Outside `/envelop`
 
 Every call to the field fails, before the resolver runs, with an error saying `onResult` cannot guard a mutation field. Check the arguments with `canUser(action, subject, getSubjectData)`.
 
+### Using `onResult` on a subscription without a `resolve`
+
+The rule runs at `subscribe`, which returns a stream and no record, so every call fails with an error saying `onResult` cannot check a stream. Give the field a `resolve`, or put the rule on the fields of the event's type.
+
 ### Returning nothing from a check
 
 `rule((_p, _a, ctx) => ctx.user?.isAdmin)` denies when the value is `undefined`, with `Forbidden`. Any other truthy value that is not a string or `Error` allows; a string denies with that string as the message, so never return a truthy string to mean yes.

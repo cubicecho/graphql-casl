@@ -6,6 +6,7 @@
 import type { GraphQLResolveInfo } from 'graphql';
 import type { AbilityLike, Action } from './ability.js';
 import { isWeakKey, markCanInternals } from './internal.js';
+import { recordsIn, settledResult } from './resolvedValue.js';
 import {
   type CacheKey,
   type CacheMode,
@@ -150,21 +151,6 @@ function unconditionedMessage(action: Action, subject: string): string {
     "subject, or set `onUnconditionedSubject: 'allow'` on `createCan` if the possibility check " +
     'is intentional (e.g. a list field whose rows are filtered in the resolver).'
   );
-}
-
-/**
- * The subject candidates in a resolved value: the value itself, or each non-null
- * element when the field resolved to a list. `null` yields none — a field that
- * resolved to nothing has no subject to authorize.
- *
- * @param result - What the field resolved to.
- * @returns The values to authorize.
- */
-function subjectCandidates(result: unknown): unknown[] {
-  if (result == null) {
-    return [];
-  }
-  return Array.isArray(result) ? result.filter((item) => item != null) : [result];
 }
 
 /**
@@ -664,11 +650,11 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
         );
       }
 
-      const result = await resolve(parent, args, context, info);
-      for (const candidate of subjectCandidates(result)) {
+      const result = await settledResult(await resolve(parent, args, context, info), info.returnType, info);
+      for (const record of recordsIn(result)) {
         const data = getSubjectData
-          ? getSubjectData(candidate as TResult, parent as TParent)
-          : (candidate as Partial<TSubjectMap[K]>);
+          ? getSubjectData(record as TResult, parent as TParent)
+          : (record as Partial<TSubjectMap[K]>);
         const instance = tag(subject, data);
         if (!ability.can(action, instance)) {
           // Marked as a denial so the error-control and masking options in

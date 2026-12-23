@@ -30,6 +30,14 @@ Semantics worth knowing:
 
 - **Lists are all-or-nothing.** Every element must pass or the whole field is
   denied. Filtering a list down to the permitted rows is a different operation.
+- **A list is read once and settled first.** Promised elements are awaited, a
+  `Set`, a generator or any other iterable is read into an array, and nested lists
+  are checked record by record. An element that fails to load is left to GraphQL,
+  which reports it at its own path.
+- **A subscription stream is refused.** Without a `resolve`, a subscription's rule
+  runs at `subscribe`, where no event exists yet, so `onResult` closes the stream
+  and throws. Give the field a `resolve`, or put the rule on the fields of the
+  event's type.
 - **`null` passes through.** There is no subject to authorize.
 - **A tagger is required.** `onResult` needs `buildSubject` on `createCan` —
   resolved rows carry no `__typename`, so without it CASL cannot classify them.
