@@ -70,7 +70,6 @@ function fold<TFilter>(
   rules: readonly FoldableRule[],
   adapter: FilterAdapter<TFilter>,
 ): TFilter | null | typeof UNRESTRICTED {
-  // CASL 6 and 7 name their own version of this fold differently, and the peer range covers both.
   const translate = ruleTranslator(adapter);
   // A one-element group is the element itself, so no dialect has to support a pointless `or`.
   const and = (filters: TFilter[]) => (filters.length === 1 ? filters[0] : adapter.and(filters));
