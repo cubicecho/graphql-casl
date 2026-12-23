@@ -51,7 +51,7 @@ Not ledger items in themselves; the `R` items below say which of these they impl
 | R10 | Refactor [simplify] | Replaces the one constructor parameter property with an ordinary field, so the code is erasable-syntax clean. | Lets the compiler flag be turned on (R16) | — | done |
 | R11 | Refactor [readability] | Rewrites the three nested ternaries as named branches or a lookup table. | Readability | — | open |
 | R12 | Refactor [sweep] | Puts braces on all 198 single-line `if`/`for` bodies and turns the lint rule on so they stay. | Sweep (P15) | — | done |
-| R13 | Refactor [sweep] | Rewrites logic negations written with `!` as positively named conditions, keeping `!` for null guards. | Sweep (P20) | — | done |
+| R13 | Refactor [sweep] | Rewrites logic negations written with `!` as positively named conditions, keeping `!` for null guards. Since reversed: P20 now negates with `!`. | Sweep (P20) | — | done |
 | R14 | Refactor [sweep] | Names the 24 magic numbers and the mode strings compared inline (`'filter'`, `'mask'`, `'explicit'` and so on) through internal constants. | Sweep (P16) | — | done |
 | R15 | Refactor [sweep] | Removes type assertions where a type guard or better typing can do the job, starting with the eight `as never` / `as unknown as` cases. | Sweep (P17) | R6, R7 | done |
 | R16 | Refactor [consistency] | Adopts the house Biome and compiler settings (120 columns, strict rules, erasable syntax only), which reformats most files. | House tooling parity | R10, R12 | done |
