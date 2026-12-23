@@ -45,6 +45,23 @@ const DEFAULTS = {
   resolversTypesName: 'ResolversTypes',
 } satisfies Required<GraphqlCaslPluginConfig>;
 
+/** The option names this plugin owns. Every other key in the config is not ours. */
+const OPTION_NAMES = Object.keys(DEFAULTS) as (keyof GraphqlCaslPluginConfig)[];
+
+/**
+ * Fills in the default of every option the config leaves out or sets to `undefined`.
+ *
+ * @param config - The config as passed; the CLI may pass none.
+ * @returns A value for each option.
+ */
+function resolvedOptions(config: GraphqlCaslPluginConfig | undefined): Required<GraphqlCaslPluginConfig> {
+  const options: Required<GraphqlCaslPluginConfig> = { ...DEFAULTS };
+  for (const name of OPTION_NAMES) {
+    options[name] = config?.[name] ?? DEFAULTS[name];
+  }
+  return options;
+}
+
 /**
  * The codegen plugin: emits the subject map type and the helpers typed to it.
  *
@@ -54,7 +71,7 @@ const DEFAULTS = {
  * @returns The generated source and the import it needs.
  */
 export const plugin: PluginFunction<GraphqlCaslPluginConfig> = (_schema, _documents, config) => {
-  const opts = { ...DEFAULTS, ...config };
+  const opts = resolvedOptions(config);
 
   const content = [
     `export type ${opts.subjectMapTypeName} = SubjectMap<${opts.resolversTypeName}, ${opts.resolversTypesName}>;`,
@@ -72,9 +89,6 @@ export const plugin: PluginFunction<GraphqlCaslPluginConfig> = (_schema, _docume
     content,
   };
 };
-
-/** The option names this plugin owns. Every other key in the config is not ours. */
-const OPTION_NAMES = Object.keys(DEFAULTS) as (keyof GraphqlCaslPluginConfig)[];
 
 /**
  * Checks the options this plugin reads, and only those.
