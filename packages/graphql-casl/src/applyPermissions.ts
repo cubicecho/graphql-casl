@@ -334,7 +334,7 @@ export function resolvePermissions<TResolvers = AnyResolvers>(
   const strict = options?.strict ?? false;
   const errorControl: ErrorControl = {
     fallbackError: options?.fallbackError,
-    allowExternalErrors: options?.allowExternalErrors ?? strict === false,
+    allowExternalErrors: options?.allowExternalErrors ?? !strict,
     debug: options?.debug ?? false,
     onDeny: denialModeOf(options),
     report: options?.report ?? DenialReport.Errors,
@@ -369,7 +369,7 @@ export function resolvePermissions<TResolvers = AnyResolvers>(
     const type = schema.getTypeMap()[typeName];
     // Introspection is never guarded, so even `fallbackRule: deny` leaves it
     // working; a non-object type has no field to guard in the first place.
-    const field = isObjectType(type) && isIntrospectionType(type) === false ? type.getFields()[fieldName] : undefined;
+    const field = isObjectType(type) && !isIntrospectionType(type) ? type.getFields()[fieldName] : undefined;
     const rule = field ? ruleForField(raw, typeName, fieldName, supertypes, fallbackRule) : undefined;
     const guard =
       rule && field
@@ -397,7 +397,7 @@ function resolveFieldRules(schema: GraphQLSchema, permissionFor: PermissionResol
   const middleware: IMiddlewareTypeMap = {};
 
   for (const type of Object.values(schema.getTypeMap())) {
-    if (isObjectType(type) === false || isIntrospectionType(type)) {
+    if (!isObjectType(type) || isIntrospectionType(type)) {
       continue;
     }
 
@@ -460,7 +460,7 @@ function wrapResolver(
  */
 function guardInPlace(schema: GraphQLSchema, permissionFor: PermissionResolver): GraphQLSchema {
   for (const type of Object.values(schema.getTypeMap())) {
-    if (isObjectType(type) === false || isIntrospectionType(type)) {
+    if (!isObjectType(type) || isIntrospectionType(type)) {
       continue;
     }
 

@@ -465,7 +465,7 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
   function resolveAbility(context: TContext): AbilityLike | Promise<AbilityLike> {
     // A non-object context (undefined, a string) can't key a WeakMap. Rare, but
     // it must still work — just without the memo.
-    if (isWeakKey(context) === false) {
+    if (!isWeakKey(context)) {
       return Promise.resolve(getAbility(context));
     }
     const cached = abilityCache.get(context);
@@ -548,7 +548,7 @@ export function createCan<TContext, TSubjectMap extends Record<string, object>>(
       let result: RuleResult | undefined;
       if (
         onUnconditionedSubject !== UnconditionedSubjectMode.Allow &&
-        (onUnconditionedSubject === UnconditionedSubjectMode.Throw || warned === false) &&
+        (onUnconditionedSubject === UnconditionedSubjectMode.Throw || !warned) &&
         isUnconditionedCheck(ability, action, subject)
       ) {
         if (onUnconditionedSubject === UnconditionedSubjectMode.Throw) {

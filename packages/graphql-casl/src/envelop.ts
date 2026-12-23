@@ -132,7 +132,7 @@ export function useGraphQLCasl<
 
   const plugin: Plugin<TContext> = {
     onPluginInit({ addPlugin }) {
-      if (enforcing === false) {
+      if (!enforcing) {
         return;
       }
       addPlugin(

@@ -44,7 +44,7 @@ const grantsByContext = new WeakMap<object, WeakMap<object, Set<string>>>();
  * @param scopes - The scopes to grant.
  */
 function tag(context: object, value: unknown, scopes: readonly string[]): void {
-  if (isWeakKey(value) === false) {
+  if (!isWeakKey(value)) {
     return;
   }
   if (Array.isArray(value)) {
@@ -77,7 +77,7 @@ function tag(context: object, value: unknown, scopes: readonly string[]): void {
  * @returns `true` when the grant exists.
  */
 function hasGrant(context: unknown, parent: unknown, scope: string): boolean {
-  if (isWeakKey(context) === false || isWeakKey(parent) === false) {
+  if (!isWeakKey(context) || !isWeakKey(parent)) {
     return false;
   }
   return grantsByContext.get(context)?.get(parent)?.has(scope) === true;
@@ -145,7 +145,7 @@ export function grants(inner: Rule, scope: string | readonly string[]): Rule {
   const granting: Rule = (resolve, parent, args, context, info) => {
     const out = inner(resolve, parent, args, context, info);
     // Nothing to hang the grants off — see the module comment.
-    if (isWeakKey(context) === false) {
+    if (!isWeakKey(context)) {
       return out;
     }
     if (isThenable(out)) {

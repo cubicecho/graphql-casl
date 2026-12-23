@@ -66,7 +66,7 @@ function sourcesOf(permissions: RawPermissions, abstracts: readonly string[], ke
   const byRule = new Map<Rule, string>();
   for (const name of abstracts) {
     const rule = fieldRuleOf(ownEntry(permissions, name), key);
-    if (rule && byRule.has(rule) === false) {
+    if (rule && !byRule.has(rule)) {
       byRule.set(rule, name);
     }
   }
@@ -159,7 +159,10 @@ function scopeTargetsOf(rule: object): readonly string[] {
  */
 function scopeProblem(rule: Rule, label: string, targets: AnyField[]): string | undefined {
   for (const into of scopeTargetsOf(rule)) {
-    const missing = targets.filter((field) => field.args.some((arg) => arg.name === into) === false);
+    const missing = targets.filter((field) => {
+      const hasArgument = field.args.some((arg) => arg.name === into);
+      return !hasArgument;
+    });
     if (missing.length === 0) {
       continue;
     }
@@ -194,7 +197,7 @@ type GuardableType = GraphQLObjectType | GraphQLAbstractType;
 function guardableFieldsOf(schema: GraphQLSchema): ReadonlyMap<string, AnyField[]> {
   const guardableFields = new Map<string, AnyField[]>();
   for (const type of Object.values(schema.getTypeMap())) {
-    if (isObjectType(type) && isIntrospectionType(type) === false) {
+    if (isObjectType(type) && !isIntrospectionType(type)) {
       for (const field of Object.values(type.getFields())) {
         getOrCreate(guardableFields, field.name, () => []).push(field);
       }

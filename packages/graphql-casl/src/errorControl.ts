@@ -116,7 +116,7 @@ function isPlainRule(rule: Rule): rule is CheckableRule {
  */
 export function withErrorControl(rule: Rule, options: ErrorControl, mask: Mask | undefined): Rule {
   const { fallbackError, allowExternalErrors, debug, onDeny, report } = options;
-  if (!fallbackError && allowExternalErrors && debug === false && !mask && onDeny !== DenialMode.Filter) {
+  if (!fallbackError && allowExternalErrors && !debug && !mask && onDeny !== DenialMode.Filter) {
     return rule;
   }
 
@@ -153,7 +153,7 @@ export function withErrorControl(rule: Rule, options: ErrorControl, mask: Mask |
 
       // A rule that broke is not a denial. Surfacing it as one would report a
       // bug as an authorization decision, so `debug` rethrows it untouched.
-      if (denialKind === undefined && isResolverError === false && debug) {
+      if (denialKind === undefined && !isResolverError && debug) {
         throw error;
       }
 
@@ -201,7 +201,7 @@ export function withErrorControl(rule: Rule, options: ErrorControl, mask: Mask |
  */
 function withCheckedErrorControl(check: Check, options: ErrorControl, mask: Mask | undefined): Rule {
   const { fallbackError, allowExternalErrors, debug, onDeny, report } = options;
-  const replaceResolverErrors = allowExternalErrors === false && fallbackError !== undefined;
+  const replaceResolverErrors = !allowExternalErrors && fallbackError !== undefined;
 
   /** Rejects with the `fallbackError` built for `original`. */
   function replaced(
@@ -239,7 +239,7 @@ function withCheckedErrorControl(check: Check, options: ErrorControl, mask: Mask
     context: unknown,
     info: GraphQLResolveInfo,
   ): unknown {
-    if (replaceResolverErrors === false) {
+    if (!replaceResolverErrors) {
       return resolve(parent, args, context, info);
     }
     let result: unknown;
@@ -274,7 +274,7 @@ function withCheckedErrorControl(check: Check, options: ErrorControl, mask: Mask
     // default is replaced.
     const explicit = denialKindOf(denial) === DenialKind.Explicit;
     if (onDeny === DenialMode.Filter) {
-      if (fallbackError && explicit === false) {
+      if (fallbackError && !explicit) {
         return resolveFallbackError(fallbackError, denial, parent, args, context, info).then((error) =>
           deliver(error, mask, report, context, info),
         );

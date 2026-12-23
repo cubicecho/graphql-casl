@@ -243,7 +243,7 @@ describe('apply time', () => {
   bench(`resolvePermissions only, ${TYPES} types x ${FIELDS} fields, fallbackRule: deny`, () => {
     const permissionFor = resolvePermissions(big, { Query: { t0: accept } }, { fallbackRule: deny });
     for (const type of Object.values(big.getTypeMap())) {
-      if (isObjectType(type) === false) {
+      if (!isObjectType(type)) {
         continue;
       }
       for (const fieldName of Object.keys(type.getFields())) {

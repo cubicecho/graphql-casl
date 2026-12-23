@@ -150,7 +150,7 @@ export function isLeafAdapter<TFilter>(adapter: FilterAdapter<TFilter>): adapter
 export function ruleTranslator<TFilter>(
   adapter: FilterAdapter<TFilter>,
 ): (conditions: object, inverted: boolean) => TFilter {
-  if (isLeafAdapter(adapter) === false) {
+  if (!isLeafAdapter(adapter)) {
     return adapter.rule.bind(adapter);
   }
   const leafAdapter = adapter;
@@ -219,7 +219,7 @@ function walk<TFilter>(conditions: object, adapter: LeafAdapter<TFilter>): TFilt
  * @returns The conditions. Throws when `value` is not an array.
  */
 function asGroup(key: string, value: unknown): object[] {
-  if (Array.isArray(value) === false) {
+  if (!Array.isArray(value)) {
     throw new Error(`graphql-casl: \`${key}\` in a condition must be an array of conditions.`);
   }
   return value;
@@ -240,7 +240,7 @@ function field<TFilter>(path: string[], value: unknown, adapter: LeafAdapter<TFi
   }
 
   const parts = operators.map(([operator, operand]) => {
-    if (LEAF_OPERATORS.has(operator) === false) {
+    if (!LEAF_OPERATORS.has(operator)) {
       throw new Error(
         `graphql-casl: unsupported condition operator \`${operator}\` on \`${path.join('.')}\`. ` +
           'A leaf adapter cannot translate it, and dropping it would widen access. Use a ' +
@@ -279,7 +279,7 @@ function operatorEntries(value: unknown): [string, unknown][] | undefined {
     return undefined;
   }
   if (dollars.length !== entries.length) {
-    const plain = entries.find(([key]) => key.startsWith('$') === false);
+    const plain = entries.find(([key]) => !key.startsWith('$'));
     throw new Error(
       `graphql-casl: a condition cannot mix operators with plain keys (found \`${plain?.[0]}\` ` +
         `alongside \`${dollars[0]?.[0]}\`).`,

@@ -73,7 +73,7 @@ const MASK_LIST: Mask = () => [];
  * satisfies it, so it keeps throwing.
  */
 export function maskFor(fieldType: GraphQLOutputType): Mask | undefined {
-  if (isNonNullType(fieldType) === false) {
+  if (!isNonNullType(fieldType)) {
     return MASK_NULL;
   }
   if (isListType(fieldType.ofType)) {
@@ -141,7 +141,7 @@ export function deliver(
   info: GraphQLResolveInfo,
 ): unknown {
   const error = standardized(denial);
-  if (!mask || (mask === MASK_NULL && report === DenialReport.Errors) || isWeakKey(context) === false) {
+  if (!mask || (mask === MASK_NULL && report === DenialReport.Errors) || !isWeakKey(context)) {
     return Promise.reject(error);
   }
   let record = recorded.get(context);
@@ -178,7 +178,7 @@ export function deliver(
  * untouched. Nothing is recorded under `'reject'` or `'mask'`.
  */
 export function reportDenials<TResult extends ExecutionResult>(context: unknown, result: TResult): TResult {
-  if (isWeakKey(context) === false) {
+  if (!isWeakKey(context)) {
     return result;
   }
   const record = recorded.get(context);
