@@ -7,7 +7,7 @@
  * resolved. That is the wrong shape for a generated CRUD field. `notes(where:)`
  * should not be denied outright because one row is off-limits — it should
  * return the rows the caller may read, and generated resolvers give you no
- * seam to call {@link accessibleBy} in.
+ * seam to call `accessibleBy` in.
  *
  * {@link scopeArgs} closes that gap from the outside: it folds the caller's
  * ability into a filter and **rewrites the field's arguments** before the
@@ -36,7 +36,7 @@
  */
 
 import type { Action } from './ability.js';
-import { accessibleBy } from './accessibleBy.js';
+import { rowFilter, UNRESTRICTED } from './accessibleBy.js';
 import type { FilterAdapter } from './conditions.js';
 import type { RequireCan, RequireCanBare } from './createCan.js';
 import type { GraphQLAbility } from './graphqlAbility.js';
@@ -155,17 +155,9 @@ export function scopeArgs<TSubjectMap extends Record<string, object>, K extends 
     );
   }
 
-  // `accessibleBy` reports "no restriction" by *calling* `everything()`, and a
-  // dialect's `everything()` is usually a fresh `{}` — indistinguishable from a
-  // real filter by value. Swapping in one identity-comparable object makes the
-  // unrestricted case detectable without deep equality. Safe because the fold
-  // only ever returns `everything()` directly; it never combines it.
-  const unrestricted = { graphqlCaslUnrestricted: true } as unknown as TFilter;
-  const probe = { ...adapter, everything: () => unrestricted } as FilterAdapter<TFilter>;
-
   const scoped: Rule = async (resolve, parent, args, context, info) => {
     const ability = await internals.authorize(context);
-    const filter = accessibleBy(ability as unknown as GraphQLAbility<TSubjectMap>, action, subject, probe);
+    const filter = rowFilter(ability as unknown as GraphQLAbility<TSubjectMap>, action, subject, adapter);
 
     if (filter === null) {
       if (onDenyAll === OnDenyAll.Deny) {
@@ -175,7 +167,7 @@ export function scopeArgs<TSubjectMap extends Record<string, object>, K extends 
       }
       return resolve(parent, withArg(args, into, adapter.nothing?.()), context, info);
     }
-    if (filter === unrestricted) {
+    if (filter === UNRESTRICTED) {
       return resolve(parent, args, context, info);
     }
 

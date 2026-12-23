@@ -5,7 +5,7 @@
  */
 
 import { makeExecutableSchema } from '@graphql-tools/schema';
-import { type GraphQLSchema, graphql } from 'graphql';
+import { type GraphQLResolveInfo, type GraphQLSchema, graphql } from 'graphql';
 import { describe, expect, it } from 'vitest';
 import {
   Actions,
@@ -418,5 +418,77 @@ describe('wrap, composing a scoping rule with rules that cannot be combined', ()
 
   it('still refuses a wrapped scoping rule under the `*.*` wildcard', () => {
     expect(() => schemaWith({ '*': { '*': wrap(accept, scopedNotes) } })).toThrow(/rewrites a field argument/);
+  });
+});
+
+describe('scopeArgs — how the adapter sees the ability', () => {
+  type Rules = (ability: ReturnType<typeof createGraphQLAbility<AppSubjectMap>>) => void;
+
+  /** The `where` that `notes` receives under the given ability rules. */
+  async function whereUnder(define: Rules, adapter: FilterAdapter<Filter>, args: Filter = {}): Promise<unknown> {
+    const canRead = createCan<Context, AppSubjectMap>(
+      async () => {
+        const builder = createGraphQLAbility<AppSubjectMap>();
+        define(builder);
+        return builder.build();
+      },
+      () => true,
+    );
+    const guard = scopeArgs(canRead, Actions.read, 'Note', { adapter });
+    const seen = await guard(async (_parent, received) => received, null, args, {}, {} as GraphQLResolveInfo);
+    return (seen as Filter).where;
+  }
+
+  it('leaves the arguments alone for a rule with empty conditions', async () => {
+    await expect(whereUnder(({ can }) => can(Actions.read, 'Note', {}), dialect)).resolves.toBeUndefined();
+  });
+
+  it('bounds a rule with empty conditions by the cannot above it', async () => {
+    const where = await whereUnder(({ can, cannot }) => {
+      can(Actions.read, 'Note', {});
+      cannot(Actions.read, 'Note', { status: 'archived' });
+    }, dialect);
+
+    expect(where).toEqual({ NOT: { status: { eq: 'archived' } } });
+  });
+
+  it('reads a rule with empty conditions as covering the ones below it', async () => {
+    const where = await whereUnder(({ can }) => {
+      can(Actions.read, 'Note', { userId: 'alice' });
+      can(Actions.read, 'Note', {});
+    }, dialect);
+
+    expect(where).toBeUndefined();
+  });
+
+  it('denies everything below a cannot with empty conditions', async () => {
+    const denied = whereUnder(({ can, cannot }) => {
+      can(Actions.read, 'Note');
+      cannot(Actions.read, 'Note', {});
+    }, dialect);
+
+    await expect(denied).rejects.toThrow('Forbidden');
+  });
+
+  it('works with an adapter whose methods live on a class', async () => {
+    class PrismaDialect {
+      rule(conditions: object, inverted: boolean): Filter {
+        return inverted ? { NOT: conditions } : { ...conditions };
+      }
+      and(filters: Filter[]): Filter {
+        return { AND: filters };
+      }
+      or(filters: Filter[]): Filter {
+        return { OR: filters };
+      }
+      everything(): Filter {
+        return {};
+      }
+    }
+    const readOwn: Rules = ({ can }) => can(Actions.read, 'Note', { userId: 'alice' });
+
+    const where = await whereUnder(readOwn, new PrismaDialect(), { where: { status: 'live' } });
+
+    expect(where).toEqual({ AND: [{ status: 'live' }, { userId: 'alice' }] });
   });
 });

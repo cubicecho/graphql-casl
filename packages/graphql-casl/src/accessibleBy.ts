@@ -51,12 +51,25 @@ interface FoldableRule {
   readonly conditions?: object;
 }
 
+/** What {@link rowFilter} returns when the ability permits every row. */
+export const UNRESTRICTED: unique symbol = Symbol('graphql-casl.unrestricted');
+
+/**
+ * Whether a rule's conditions narrow it. CASL matches empty conditions against any row.
+ *
+ * @param conditions - The rule's conditions.
+ * @returns `true` when there is a condition to meet.
+ */
+function isRestrictive(conditions: object | undefined): conditions is object {
+  return Object.keys(conditions ?? {}).length > 0;
+}
+
 /**
  * Flattens CASL's priority-ordered rules into boolean logic.
  *
  * @param rules - The ability's rules for one action and subject, highest priority first.
  * @param adapter - Builds the filter.
- * @returns The filter, or `null` when no row is permitted.
+ * @returns The filter, `null` when no row is permitted, or {@link UNRESTRICTED} when every row is.
  *
  * @remarks
  * CASL evaluates rules highest-priority first and stops at the first match, so a
@@ -65,14 +78,17 @@ interface FoldableRule {
  * `cannot`s that outrank it. Rules already matched by an earlier branch are
  * absorbed by `or`, so higher-priority `can`s need no subtracting.
  *
- * Two rules end the walk: an unconditioned `cannot` denies everything below it,
- * and an unconditioned `can` permits everything below it.
+ * Two rules end the walk: a `cannot` with no condition to meet denies everything
+ * below it, and such a `can` permits everything below it.
  *
  * Implemented here rather than taken from `@casl/ability/extra` because that
  * helper is `rulesToQuery` on CASL 6 and `rulesToCondition` on 7, and the peer
  * range covers both.
  */
-function fold<TFilter>(rules: readonly FoldableRule[], adapter: FilterAdapter<TFilter>) {
+function fold<TFilter>(
+  rules: readonly FoldableRule[],
+  adapter: FilterAdapter<TFilter>,
+): TFilter | null | typeof UNRESTRICTED {
   // Either adapter kind, normalized to one `(conditions, inverted)` call.
   const translate = ruleTranslator(adapter);
   // A one-element group is the group itself. Worth doing here rather than in
@@ -82,33 +98,53 @@ function fold<TFilter>(rules: readonly FoldableRule[], adapter: FilterAdapter<TF
   const or = (filters: TFilter[]) => (filters.length === 1 ? filters[0] : adapter.or(filters));
   const bounds: TFilter[] = [];
   const branches: TFilter[] = [];
-  let unrestricted = false;
 
-  for (const rule of rules) {
-    if (rule.inverted) {
-      // Nothing below an unconditioned `cannot` can be reached.
-      if (!rule.conditions) {
-        break;
+  for (const { conditions, inverted } of rules) {
+    if (isRestrictive(conditions)) {
+      const filter = translate(conditions, inverted ?? false);
+      if (inverted) {
+        bounds.push(filter);
+      } else {
+        branches.push(bounds.length > 0 ? and([filter, ...bounds]) : filter);
       }
-      bounds.push(translate(rule.conditions, true));
       continue;
     }
-    if (!rule.conditions) {
-      unrestricted = true;
+
+    // This rule covers every row, so none below it can be reached.
+    if (inverted) {
       break;
     }
-    const branch = translate(rule.conditions, false);
-    branches.push(bounds.length > 0 ? and([branch, ...bounds]) : branch);
-  }
-
-  if (unrestricted) {
     if (bounds.length === 0) {
-      return adapter.everything();
+      return UNRESTRICTED;
     }
     branches.push(and(bounds));
+    break;
   }
 
   return branches.length > 0 ? or(branches) : null;
+}
+
+/**
+ * {@link accessibleBy}, telling "every row" apart from a filter.
+ *
+ * @typeParam TSubjectMap - The subject map, e.g. `SubjectMap<Resolvers, ResolversTypes>`.
+ * @typeParam TFilter - The dialect's filter type.
+ * @param ability - The caller's ability.
+ * @param action - The action to filter for.
+ * @param subject - The subject name to filter.
+ * @param adapter - The filter dialect.
+ * @returns The filter, `null` when no row is permitted, or {@link UNRESTRICTED} when every row is.
+ */
+export function rowFilter<TSubjectMap extends Record<string, object>, TFilter>(
+  ability: GraphQLAbility<TSubjectMap>,
+  action: Action,
+  subject: keyof TSubjectMap & string,
+  adapter: FilterAdapter<TFilter>,
+): TFilter | null | typeof UNRESTRICTED {
+  // `rulesFor` takes the ability's own subject union; a bare subject name is a
+  // member of it, but only after the map's generic is resolved.
+  const rules = (ability.rulesFor as (a: Action, s: string) => readonly FoldableRule[])(action, subject);
+  return fold(rules, adapter);
 }
 
 /**
@@ -191,8 +227,9 @@ export function accessibleBy<TSubjectMap extends Record<string, object>, K exten
   subject: K,
   adapter?: FilterAdapter<TFilter>,
 ): TFilter | AccessibleFilter<TSubjectMap[K]> | null {
-  // `rulesFor` takes the ability's own subject union; a bare subject name is a
-  // member of it, but only after the map's generic is resolved.
-  const rules = (ability.rulesFor as (a: Action, s: K) => readonly FoldableRule[])(action, subject);
-  return adapter ? fold(rules, adapter) : (fold(rules, mongoAdapter) as AccessibleFilter<TSubjectMap[K]> | null);
+  if (!adapter) {
+    return accessibleBy(ability, action, subject, mongoAdapter) as AccessibleFilter<TSubjectMap[K]> | null;
+  }
+  const filter = rowFilter(ability, action, subject, adapter);
+  return filter === UNRESTRICTED ? adapter.everything() : filter;
 }
