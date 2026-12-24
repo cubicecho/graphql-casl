@@ -2,6 +2,8 @@
 
 # graphql-casl
 
+Site: https://cubicecho.github.io/graphql-casl/
+
 A monorepo for the `@vantreeseba/graphql-casl` toolkit — CASL permission rules
 for GraphQL resolvers.
 

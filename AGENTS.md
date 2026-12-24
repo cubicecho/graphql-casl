@@ -17,6 +17,7 @@ resolvers.
 | `npm run llms` | writes each package's `llms.txt` from its pages and exports; gitignored |
 | `npm run docs:check` | page sizes, links, the README pointer and what ships, per package and for the repo; run `llms` first |
 | `npm run bench -w packages/graphql-casl` | the hot-path benchmarks |
+| `cd site && npm ci && npm run dev` | serves the project site locally; `site/` is not a workspace |
 
 Root scripts delegate to the packages via `--workspaces`. Target one with
 `npm run test -w packages/graphql-casl-codegen`. Each package's `prepack` runs `build` and `llms`, so the
@@ -60,7 +61,8 @@ dependencies. One repo-wide version, released by semantic-release at the root.
 - [Decisions](_agents/decisions/): why things are the way they are.
 - [Conventions](_agents/conventions.md): where this project differs from the shared coding standards, which
   library does each job, and house rules. These override the shared standards.
-- [Traps](_agents/traps.md): read before changing rules, argument scoping or the test setup.
+- [Traps](_agents/traps.md): read before changing rules, argument scoping, the test setup or the site's
+  lockfile.
 
 ## Pointers
 

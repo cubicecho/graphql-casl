@@ -7,7 +7,7 @@
   },
   "files": {
     "ignoreUnknown": true,
-    "includes": ["**", "!**/dist", "!**/node_modules"]
+    "includes": ["**", "!**/dist", "!**/node_modules", "!site/src/css/cubesite.css", "!site/src/assets"]
   },
   "assist": { "actions": { "source": { "organizeImports": "on" } } },
   "linter": {

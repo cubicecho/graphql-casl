@@ -27,7 +27,8 @@ The root `package.json` is private: it holds the shared dev tooling and scripts 
 | `packages/graphql-casl-codegen/test/` | Its tests |
 | `packages/*/_agents/docs/` | Pages for agents using that package; they ship with it |
 | `_agents/` | Notes for work on this repo: these project notes, the coding-standards ledger and the `*.todo.txt` plans |
-| `.github/workflows/` | CI: test, release, bench |
+| `site/` | The one-page project site (Eleventy), scaffolded from [cubesite](https://github.com/cubicecho/cubesite); not an npm workspace, so it has its own lockfile |
+| `.github/workflows/` | CI: test, release, bench, pages |
 
 The runtime's modules in `packages/graphql-casl/src/`:
 
@@ -75,8 +76,8 @@ The runtime's modules in `packages/graphql-casl/src/`:
 
 ## Outside systems
 
-None at runtime: both packages are libraries, and the app owns every connection. CI publishes to npm and to
-the repo's GitHub wiki (below).
+None at runtime: both packages are libraries, and the app owns every connection. CI publishes to npm, to
+the repo's GitHub wiki and to GitHub Pages (below).
 
 ## Generated and vendored
 
@@ -89,8 +90,10 @@ Not edited by hand.
 | `packages/*/llms.txt` | `npm run llms`, and each package's `prepack` | No |
 | `packages/*/_agents/docs/exports/` | `npm run llms` | No |
 | `coverage/` | `npm run coverage` | No |
+| `site/_site/` | `npm run build` in `site/` | No |
 | `CHANGELOG.md`, the `version` in every `package.json` | semantic-release | Yes, committed by the release |
 | `packages/graphql-casl/src/validateArgs.ts::StandardSchemaV1` | Vendored from the Standard Schema spec, as the spec intends | Yes |
+| `site/src/css/cubesite.css`, `site/src/assets/`, `site/src/_includes/mark.njk`, `.github/workflows/pages.yml` | cubesite; re-sync the site's files with its `scripts/scaffold.mjs --theme`. Biome skips the CSS and SVGs | Yes |
 
 ## Deployment
 
@@ -98,6 +101,7 @@ Not edited by hand.
 |---|---|---|
 | npm | The npm registry, both packages at one shared version | `.github/workflows/release.yml`, after **Test** passes on `main` |
 | API reference | The repo's GitHub wiki | `.github/workflows/test.yml`, on `main` |
+| Project site | GitHub Pages, https://cubicecho.github.io/graphql-casl/ | `.github/workflows/pages.yml`, on `main` |
 
 - **`.github/workflows/test.yml`** runs on every push: biome check, build, agent docs and package contents,
   typecheck, test, coverage (all via root scripts that fan out to the workspaces), then publishes TypeDoc from
@@ -111,3 +115,5 @@ Not edited by hand.
   needs its own trusted-publisher entry on npm naming `release.yml` exactly. `GITHUB_TOKEN` comes from Actions.
 - **`.github/workflows/bench.yml`** is manual (`workflow_dispatch`, with an optional name filter): it runs the
   benchmarks and writes the table to the job summary.
+- **`.github/workflows/pages.yml`** installs, builds and deploys `site/` on a push to `main` that touches
+  `site/**` or the workflow, or by hand. No other workflow builds the site.
